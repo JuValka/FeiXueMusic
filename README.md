@@ -14,7 +14,7 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `dist/android/飞雪音乐-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，debug 签名 |
+| Android | `dist/android/飞雪音乐-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
 | Windows | `dist/windows/飞雪音乐-1.7.0-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
 
 ---
@@ -152,7 +152,17 @@ cmake -S . -B build-android-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release `
 cmake --build build-android-arm64 -j 8 --target apk
 ```
 
-产物：`build-android-arm64/android-build/build/outputs/apk/debug/android-build-debug.apk`。
+产物：`build-android-arm64/android-build/build/outputs/apk/release/android-build-release-unsigned.apk`（Release 会输出未签名包）。
+
+签名出包（密钥库自备，勿入库）：
+
+```powershell
+$bt="<AndroidSdk>\build-tools\35.0.0"
+& "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
+& "$bt\apksigner.bat" sign --ks <你的.jks> --ks-key-alias <别名> --ks-pass pass:<密码> --key-pass pass:<密码> `
+  --v1-signing-enabled true --v2-signing-enabled true --out 飞雪音乐-1.7.0-arm64-v8a.apk aligned.apk
+```
+
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
 
 ### Windows 桌面
@@ -183,7 +193,7 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.0-win64
 ## 十三、已知限制
 
 - 部分 VIP / 版权歌曲 `types=url` 返回空串，界面提示"无可用直链"，需换音源或换歌；个别歌曲上游无歌词
-- Android 包当前为 **debug 签名**，正式上架请自行用 `apksigner` 重签
+- Android 包为 **Release 编译 + 项目自签名**（签名 DN `CN=JuValka`）；从本仓库下载更新时请保持同一密钥库，否则需先卸载旧版
 - 云同步是通用 JSON 端点协议，不含厂商 SDK
 - 上游为第三方公共服务，稳定性与限流不受本应用控制
 

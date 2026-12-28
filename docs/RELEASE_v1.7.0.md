@@ -11,12 +11,19 @@
 - README 全量重写：双平台下载、页面结构、图标与启动图、构建命令、已知限制、版权与免责声明
 - 支持从仓库 README 在线阅读「版权与来源 / 免责声明」，失败时回退本地缓存与内置文案
 
+- **Release 配置构建**：Android 走 `CMAKE_BUILD_TYPE=Release` + Gradle `assembleRelease`，再用项目密钥库（RSA 2048 / 10000 天）zipalign + apksigner 签名；Windows 走 Release + `windeployqt --release`。APK 体积由 34.5MB 降到 30.4MB
+
 ## 下载
 
-| 平台 | 文件 | 说明 |
-| --- | --- | --- |
-| Android | `飞雪音乐-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，debug 签名（自用/体验） |
-| Windows | `飞雪音乐-1.7.0-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
+| 平台 | 文件 | 大小 | 说明 |
+| --- | --- | --- | --- |
+| Android | `飞雪音乐-1.7.0-arm64-v8a.apk` | 30.4 MB | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名（签名 DN `CN=JuValka`） |
+| Windows | `飞雪音乐-1.7.0-win64.zip` | 47.8 MB | Release 编译，解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
+
+SHA-256：
+
+- APK：`7D0BCD82E5B420D3695CC085CA671D9076B28D3347848A3E947C5D391BCFF727`
+- ZIP：`DE75A23843E5FA25A20AE47A00A4E4178D920C25EBB1385B6EFF2591BAD00891`
 
 ## 主要功能
 
