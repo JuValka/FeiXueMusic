@@ -7,7 +7,7 @@ Item {
     id: bar
     /* topPad：状态栏高度（沉浸模式下顶栏需要避开系统状态栏图标） */
     property real topPad: 0
-    height: 28 + topPad
+    height: 37 + topPad
 
     signal searchClicked()
     signal menuClicked()
@@ -34,7 +34,7 @@ Item {
         Text {
             text: "飞雪音乐"
             color: Theme.text
-            font.pixelSize: 18
+            font.pixelSize: 20
             font.bold: true
             font.letterSpacing: 1.0
         }
@@ -43,20 +43,20 @@ Item {
 
         /* 搜索 */
         Item {
-            width: 30
-            height: 30
+            width: 34
+            height: 34
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 28
-                height: 28
-                radius: 14
+                width: 32
+                height: 32
+                radius: 16
                 color: searchArea.pressed ? Theme.chipBg : "transparent"
             }
             Icon {
                 anchors.centerIn: parent
                 kind: "search"
-                size: 17
+                size: 19
                 tint: Theme.text
             }
             MouseArea {
@@ -68,20 +68,20 @@ Item {
 
         /* 汉堡：最右侧，打开设置子页 */
         Item {
-            width: 30
-            height: 30
+            width: 34
+            height: 34
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 28
-                height: 28
-                radius: 14
+                width: 32
+                height: 32
+                radius: 16
                 color: menuArea.pressed ? Theme.chipBg : "transparent"
             }
             Icon {
                 anchors.centerIn: parent
                 kind: "menu"
-                size: 16
+                size: 18
                 tint: Theme.text
             }
             MouseArea {
