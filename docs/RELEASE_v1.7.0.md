@@ -5,25 +5,27 @@
 ## 本次更新
 
 - **全新应用图标**：透明 PNG 圆形徽章，雾蓝→淡紫渐变，白色八分音符 + 六角雪花，贴合音乐应用语义；附带 Android 自适应图标（`mipmap-anydpi-v26`）与 Windows 多尺寸 `.ico`（写入 exe 与窗口图标）
-- **全新启动图**：系统启动画面（Android 12+）→ QML 启动页 → 首页，全程同色系雾蓝，无黑屏、无突兀切换
+- **单一原生启动页**：Android 只保留一层 Java 原生启动覆盖层（渐变色底 + 音符徽章 + 名称），QML 侧隐藏启动图，彻底消除黑帧与"两次图标"跳动
 - **状态栏沉浸（edge-to-edge）**：页面背景直接画到状态栏下方，状态栏颜色永远是当前画面的真实颜色，切页 / 换封面 / 调毛玻璃都一致；系统图标明暗自动跟随，导航栏按底部取色，顶栏与各子页按状态栏高度内缩
 - **开源协议改为 CC BY-NC-SA 4.0**（署名 - 非商业性使用 - 相同方式共享）；关于页标注开发者 **JuValka**
+- **启动即定位**：沉浸模式与状态栏高度在 QML 加载前就绪，首帧布局即正确，启动无整体下跳 / 布局抖动
+- **顶栏收窄**：高度 32dp → 28dp，标题与状态栏图标距离收紧
 - README 全量重写：双平台下载、页面结构、图标与启动图、构建命令、已知限制、版权与免责声明
 - 支持从仓库 README 在线阅读「版权与来源 / 免责声明」，失败时回退本地缓存与内置文案
 
-- **Release 配置构建**：Android 走 `CMAKE_BUILD_TYPE=Release` + Gradle `assembleRelease`，再用项目密钥库（RSA 2048 / 10000 天）zipalign + apksigner 签名；Windows 走 Release + `windeployqt --release`。APK 体积由 34.5MB 降到 30.4MB
+- **Release 配置构建**：Android 走 `CMAKE_BUILD_TYPE=Release` + Gradle `assembleRelease`，再用项目密钥库（RSA 2048 / 10000 天）zipalign + apksigner 签名；Windows 走 Release + `windeployqt --release`。APK 体积由 34.5MB 降到 30.6MB
 
 ## 下载
 
 | 平台 | 文件 | 大小 | 说明 |
 | --- | --- | --- | --- |
-| Android | `feixue-music-1.7.0-arm64-v8a.apk` | 30.4 MB | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名（签名 DN `CN=JuValka`） |
+| Android | `feixue-music-1.7.0-arm64-v8a.apk` | 30.6 MB | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名（签名 DN `CN=JuValka`） |
 | Windows | `feixue-music-1.7.0-win64.zip` | 47.8 MB | Release 编译，解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
 
 SHA-256：
 
-- APK：`7D0BCD82E5B420D3695CC085CA671D9076B28D3347848A3E947C5D391BCFF727`
-- ZIP：`DE75A23843E5FA25A20AE47A00A4E4178D920C25EBB1385B6EFF2591BAD00891`
+- APK：`2959ACF0B49B8AC71291F2B373B85201A1234483940D7EAF2FE057C5746BAC62`
+- ZIP：`71BF0FBAEBABD0075DA64E5305C339888DA60464D3ADF7D9C3DB3A0AF17AEEA6`
 
 ## 主要功能
 

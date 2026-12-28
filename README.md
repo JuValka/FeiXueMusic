@@ -57,7 +57,9 @@
   - `qml/assets/logo_src2.png` 设计源图（1536×1536，带 Alpha），`qml/assets/logo.png` 512px 供 QML 复用
   - `android/res/mipmap-*/ic_launcher.png` 传统图标 48/72/96/144/192；`ic_launcher_foreground.png` + `mipmap-anydpi-v26/ic_launcher.xml` 自适应图标（前景占 72/108 安全区）
   - `qml/assets/logo.ico` 多尺寸图标（256/128/64/48/32/16），经 `src/app.rc` 编进 Windows exe，同时 `main.cpp` 设置窗口图标
-- **启动链路**：系统启动画面（`values-v31`：`windowSplashScreenBackground`=`#EDF3FD` + 音符图标）→ QML 启动页（同色渐变 + 两团冷蓝 / 淡紫光斑 + 116px 图标 + 「飞雪音乐 / 极简 · 毛玻璃 · 无损」，1.1s 后 380ms 淡出）→ 首页
+- **启动链路（Android）**：系统启动画面（`values-v31`：纯色 `#EDF3FD` + 透明图标 + duration 0，避免与自定义启动页重复）→ **Java 原生启动覆盖层**（`android/src/com/lkii/solara/FeiXueActivity.java`：`TOP_BOTTOM` 渐变 + `drawable-nodpi/splash_logo.png` 116dp + 「飞雪音乐 / 极简 · 毛玻璃 · 无损」）→ 首帧后 900ms 淡出（2600ms 兜底）→ 首页；QML 启动图在 Android 上不显示，全链路只有一张启动图，无黑帧、无二次图标
+  - **桌面端**仍使用 QML 启动页（`Main.qml` 的 `splash`，1100ms 淡出 / 1550ms 隐藏）
+  - 窗口底色 `windowBackground` 设为同色 `@drawable/window_bg`，消除 Qt 首帧之前的黑屏
   - 窗口底色 `windowBackground` 设为同色 `@drawable/window_bg`，消除 Qt 首帧之前的黑屏
 - **状态栏沉浸（edge-to-edge）**：`SystemBar`（`src/SystemBar.*`）用 JNI 设 `setStatusBarColor(TRANSPARENT)` + `LAYOUT_FULLSCREEN`，页面背景自己画到状态栏区域 —— 状态栏颜色永远等于当前画面的真实颜色，切页 / 换封面 / 调毛玻璃都天然一致，不靠取色。状态栏高度（`status_bar_height`）经 `SystemBar.topInset` 下发，顶栏 / 设置页 / 搜索 / 全屏歌词按 `topPad` 内缩，控件不会被状态栏压住；图标明暗按顶部色带亮度自动切
 
