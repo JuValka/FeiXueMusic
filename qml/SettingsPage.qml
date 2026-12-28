@@ -45,7 +45,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 52 + page.topPad
+        height: Theme.topBarH + page.topPad
 
         RowLayout {
             anchors.fill: parent
@@ -54,12 +54,12 @@ Item {
             anchors.rightMargin: Theme.pad
 
             Item {
-                width: 40
-                height: 40
+                width: 34
+                height: 34
                 Icon {
                     anchors.centerIn: parent
                     kind: "back"
-                    size: 18
+                    size: 19
                     tint: Theme.text
                 }
                 MouseArea {
@@ -72,7 +72,7 @@ Item {
                 Layout.fillWidth: true
                 text: "设置"
                 color: Theme.text
-                font.pixelSize: 17
+                font.pixelSize: 19
                 font.bold: true
             }
 

@@ -28,6 +28,9 @@ QtObject {
     readonly property int barH:     116
     readonly property int floatH:   74
 
+    /** 顶栏内容高度（首页 TopBar 与设置子页头共用，保证两处高度完全一致） */
+    readonly property real topBarH: 36
+
     /* ---------------- 毛玻璃 ---------------- */
 
     /** 面板不透明度（设置页可调，0.35 ~ 1.0） */

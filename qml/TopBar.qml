@@ -7,7 +7,7 @@ Item {
     id: bar
     /* topPad：状态栏高度（沉浸模式下顶栏需要避开系统状态栏图标） */
     property real topPad: 0
-    height: 37 + topPad
+    height: Theme.topBarH + topPad
 
     signal searchClicked()
     signal menuClicked()

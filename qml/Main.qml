@@ -26,6 +26,8 @@ ApplicationWindow {
 
     /* 状态栏 / 导航栏跟随当前画面：状态栏走沉浸（透明），导航栏取底部色 */
     property real sysTopInset: SystemBar.topInset / (Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1)
+    /* 顶栏 / 设置子页头共用的状态栏留白：回收 10dp，让标题贴近系统图标 */
+    property real headerPad: Math.max(0, sysTopInset - 10)
 
     function refreshSystemBars() {
         barSyncTimer.restart();
@@ -158,8 +160,7 @@ ApplicationWindow {
     }
 
     header: TopBar {
-        /* 状态栏高度本身把系统图标居中留白，此处回收 10dp 让标题更贴近图标 */
-        topPad: Math.max(0, root.sysTopInset - 10)
+        topPad: root.headerPad
         onSearchClicked: searchOverlay.open()
         onMenuClicked: root.openSettings()
     }
@@ -267,7 +268,7 @@ ApplicationWindow {
         }
 
         contentItem: SettingsPage {
-            topPad: root.sysTopInset
+            topPad: root.headerPad
             onCloseRequested: root.closeSettings()
         }
     }
