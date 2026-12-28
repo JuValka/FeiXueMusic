@@ -1,9 +1,0 @@
-启动体验与顶栏收尾：单一原生启动页、免布局跳动
-
-- Android 启动图只保留 Java 原生覆盖层（FeiXueActivity），QML splash 在 Android 上隐藏，消除两套启动图切换的闪烁与黑帧
-- main.cpp 在 QML 加载前先开沉浸并读取状态栏高度，首帧布局即带正确 topInset，启动过程不再整体下跳
-- 顶栏高度 32dp→28dp，topPad 回收 10dp，标题与状态栏图标距离收紧
-- 桌面包 windeployqt 补充 --qmldir，修复缺失 QML 模块导致启动即退
-
-SH-256: apk 2959ACF0B49B8AC71291F2B373B85201A1234483940D7EAF2FE057C5746BAC62
-        zip 71BF0FBAEBABD0075DA64E5305C339888DA60464D3ADF7D9C3DB3A0AF17AEEA6
