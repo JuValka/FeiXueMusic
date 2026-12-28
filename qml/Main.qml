@@ -158,7 +158,8 @@ ApplicationWindow {
     }
 
     header: TopBar {
-        topPad: root.sysTopInset
+        /* 状态栏高度本身把系统图标居中留白，此处回收 10dp 让标题更贴近图标 */
+        topPad: Math.max(0, root.sysTopInset - 10)
         onSearchClicked: searchOverlay.open()
         onMenuClicked: root.openSettings()
     }
@@ -321,6 +322,8 @@ ApplicationWindow {
         anchors.fill: parent
         z: 9999
         opacity: 1
+        /* Android 由原生启动页（FeiXueActivity）负责，这里只在桌面端显示，避免两套启动图切换闪烁 */
+        visible: Qt.platform.os !== "android"
 
         Behavior on opacity { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
 
@@ -356,7 +359,8 @@ ApplicationWindow {
                 fillMode: Image.PreserveAspectFit
                 sourceSize.width: 232
                 sourceSize.height: 232
-                cache: false
+                asynchronous: false
+                cache: true
             }
 
             Text {
@@ -380,12 +384,12 @@ ApplicationWindow {
 
     Timer {
         interval: 1100
-        running: true
+        running: Qt.platform.os !== "android"
         onTriggered: splash.opacity = 0
     }
     Timer {
         interval: 1550
-        running: true
+        running: Qt.platform.os !== "android"
         onTriggered: splash.visible = false
     }
 

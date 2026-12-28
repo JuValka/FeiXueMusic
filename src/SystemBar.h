@@ -26,6 +26,9 @@ public:
     /* 抓一帧窗口：顶部色带用于决定图标明暗，底部色带作为导航栏颜色 */
     Q_INVOKABLE void refreshBars(QObject *window, int band = 8);
 
+    /* 关闭原生启动页（Qt 首帧画出后调用，避免 Surface 首帧黑屏） */
+    static void dismissNativeSplash();
+
 signals:
     void topInsetChanged();
 

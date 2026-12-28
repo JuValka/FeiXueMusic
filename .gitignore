@@ -25,3 +25,7 @@ out.txt
 Thumbs.db
 
 .signing/
+
+docs/screenshots/*.png
+!docs/screenshots/r1_splash.png
+!docs/screenshots/r2_home.png

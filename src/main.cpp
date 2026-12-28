@@ -68,7 +68,24 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
 
+    // 先开沉浸并拿到状态栏高度，QML 首次布局就能拿到正确 topInset，避免启动瞬间整体下跳
+    systemBar.enableEdgeToEdge();
+
     engine.loadFromModule(QStringLiteral("Solara"), QStringLiteral("Main"));
+
+    // Qt 首帧画出后关闭原生启动页（Android Surface 首帧前是黑色，用原生启动页盖住）
+    // Android 只用原生启动页，QML 侧的启动图在 Android 上不显示，避免两套启动图切换时的闪烁与位置跳动
+#ifdef Q_OS_ANDROID
+    if (!engine.rootObjects().isEmpty()) {
+        if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            QObject::connect(win, &QQuickWindow::frameSwapped, win,
+                             []() { QTimer::singleShot(900, &SystemBar::dismissNativeSplash); },
+                             static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+            // 兜底：首帧异常时也不会一直卡在启动页
+            QTimer::singleShot(2600, &SystemBar::dismissNativeSplash);
+        }
+    }
+#endif
 
     // 自检钩子：<AppDataLocation>/autoplay.txt 内容为 fav:0 或 hist:1 时，
     // 启动 3 秒后直接播放对应条目（排查“从收藏/历史无法播放”用）

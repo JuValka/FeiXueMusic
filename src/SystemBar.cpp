@@ -189,3 +189,11 @@ void SystemBar::pushToAndroid(const QColor &status, const QColor &nav, bool ligh
     Q_UNUSED(lightIcons)
 #endif
 }
+
+void SystemBar::dismissNativeSplash()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject::callStaticMethod<void>("com/lkii/solara/FeiXueActivity",
+                                       "dismissSplash", "()V");
+#endif
+}
