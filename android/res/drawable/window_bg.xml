@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 窗口底色：与启动图同色系，避免 Qt 首帧之前的黑屏 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_bg"/>
+</layer-list>

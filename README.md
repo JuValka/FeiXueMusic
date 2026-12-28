@@ -1,0 +1,204 @@
+# 飞雪音乐 · FeiXue Music
+
+用 Qt 6.8.3（C++17 + QML）写的极简音乐播放器，**一套源码出 Android 与 Windows 两个版本**。
+音乐数据来自上游接口服务 **GD音乐台**（`https://music.gdstudio.xyz`），应用本身不存储、不分发音频。
+
+| 项目 | 说明 |
+| --- | --- |
+| 开发者 | JuValka |
+| 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
+| 当前版本 | 1.7.0（Android versionCode 12） |
+| 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
+
+## 下载
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| Android | `dist/android/飞雪音乐-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，debug 签名 |
+| Windows | `dist/windows/飞雪音乐-1.7.0-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
+
+---
+
+## 一、上游接口
+
+单端点：`https://music-api.gdstudio.xyz/api.php`
+
+| 动作 | 参数 | 返回 |
+| --- | --- | --- |
+| `types=search` | `name`、`source`、`count`、`pages` | 歌曲数组 `[{id,name,ar,al,pic,...}]` |
+| `types=playlist` | `id` 榜单 id | `{playlist:{tracks:[...]}}` |
+| `types=url` | `id`、`br` | `{url,br,size}`（VIP / 版权受限时 `url` 为空串） |
+| `types=lyric` | `id` | `{lyric}` |
+| `types=pic` | `id` | `{url}` |
+
+- 音源：`netease` / `kuwo` / `joox` / `bilibili`；音质：`128` / `192` / `320` / `999`
+- 榜单 id：`3778678` 热歌榜、`19723756` 飙升榜、`3779629` 新歌榜
+- 上游 `types=url` 实测需 11~18 秒回链，且偶发 429 / Cloudflare 1015 / 521，因此请求复用与失败分级是核心设计
+
+## 二、页面结构
+
+- **首页（启动默认页）**：推荐大卡（封面压深渐变 + 播放圆钮）+ `排行榜` 三张封面图标（热歌 / 飙升 / 新歌），点封面即整张榜单入队并进播放页
+- **我的页**：`最近播放` 与 `收藏` 两条封面横滑列表（各带 `全部 ›`，收藏另有 ♥ 入口），无统计数字；子页可整段播放 / 单条移除 / 清空
+- **播放页**：只能由悬浮播放控制器（或榜单 / 搜索 / 我的页点歌）进入，**不占底栏**，进入时带 230ms 上移 + 淡入 + 轻微缩放
+- **底栏**：只有 `首页` / `我的`，播放页内自动隐藏
+- **顶栏**：只显示 `飞雪音乐` + 右侧 `搜索` + 最右 `≡`（设置入口）
+- **返回键**：设置页 → 全屏歌词 / 播放列表 / 搜索层 → 我的子页 → 播放页 → 首页，逐级退回
+
+## 三、视觉
+
+- 冷调雾蓝底色（`#EDF3FD → #DCE6F6 → #CFDCED`），面板与卡片是带冷蓝的白色半透明叠层
+- 背景层：当前封面大半径高斯模糊（`blurMax 96`、`saturation -0.10`、`brightness +0.06`）→ 薄冷白罩（alpha 0.38~0.50）→ 顶部 / 底部冷蓝与微紫渐变，形成"白色朦胧 + 色彩层次"
+- 毛玻璃透明度全局可调（默认 72%，范围 35%~100%），真实联动 `Theme.glassPanel / glassCard / chipBg`
+- 播放列表上滑页为近不透明渐变 + 把手；播放页歌词预览无白色范围框，底部播放管理器与页面融为一体
+
+## 四、图标与启动图
+
+- **应用图标**：透明 PNG 格式的圆形徽章 —— 雾蓝到淡紫渐变底、玻璃质感高光，中间纯白八分音符 + 内嵌六角雪花（音乐 + 飞雪的意象），圆形外侧完全透明
+  - `qml/assets/logo_src2.png` 设计源图（1536×1536，带 Alpha），`qml/assets/logo.png` 512px 供 QML 复用
+  - `android/res/mipmap-*/ic_launcher.png` 传统图标 48/72/96/144/192；`ic_launcher_foreground.png` + `mipmap-anydpi-v26/ic_launcher.xml` 自适应图标（前景占 72/108 安全区）
+  - `qml/assets/logo.ico` 多尺寸图标（256/128/64/48/32/16），经 `src/app.rc` 编进 Windows exe，同时 `main.cpp` 设置窗口图标
+- **启动链路**：系统启动画面（`values-v31`：`windowSplashScreenBackground`=`#EDF3FD` + 音符图标）→ QML 启动页（同色渐变 + 两团冷蓝 / 淡紫光斑 + 116px 图标 + 「飞雪音乐 / 极简 · 毛玻璃 · 无损」，1.1s 后 380ms 淡出）→ 首页
+  - 窗口底色 `windowBackground` 设为同色 `@drawable/window_bg`，消除 Qt 首帧之前的黑屏
+- **状态栏沉浸（edge-to-edge）**：`SystemBar`（`src/SystemBar.*`）用 JNI 设 `setStatusBarColor(TRANSPARENT)` + `LAYOUT_FULLSCREEN`，页面背景自己画到状态栏区域 —— 状态栏颜色永远等于当前画面的真实颜色，切页 / 换封面 / 调毛玻璃都天然一致，不靠取色。状态栏高度（`status_bar_height`）经 `SystemBar.topInset` 下发，顶栏 / 设置页 / 搜索 / 全屏歌词按 `topPad` 内缩，控件不会被状态栏压住；图标明暗按顶部色带亮度自动切
+
+## 五、播放页
+
+- 封面（玻璃卡，空态占位）→ 曲名 / 歌手 → 歌词预览（5 行，随进度高亮）
+- **点封面或点歌词都进全屏歌词**；全屏歌词底部只有进度条 + 收藏 + 下一首
+- 上排快捷：收藏 / 下载 / 歌词 / 品质（弹层单选）
+- 一体化底部控制器：循环模式 / 上一首 / 播放暂停 / 下一首 / 播放列表 + 进度条与时间
+
+## 六、悬浮播放控制器（首页 / 我的页）
+
+圆角玻璃卡浮在内容与底栏之间：小封面（打开播放列表）+ 曲名 / 歌手（解析中显示"解析中…"）+ 收藏 + 播放 / 暂停（解析中转自绘白色圈）+ 下一首 + 细进度条；点卡片空白处进播放页。
+
+## 七、播放可靠性
+
+- **预热**：进「我的」预解析前 2 首、播放时预解析队列下一首，命中缓存基本秒开
+- **直链请求插队**：`url` 排到队首，不被歌词 / 封面 / 搜索挤占并发
+- **音质降级链**：999 → 320 → 192 → 128 逐级下探，每级先 nocache 重试
+- **失败分级**：仅服务端明确返回空 url 才记 5 分钟负缓存；网络抖动 20 秒；429 / 5xx 完全不写负缓存
+- **跨音质复用**：同曲在别的音质解析成功过就直接复用；上游整体挂掉时连过期直链也用于兜底出声
+- **换源兜底**：原音源全音质无链时按「歌名 + 歌手」到另一音源重找
+- **快速失败窗口**：收到 429 / 1015 / 5xx 后 15 秒内 `url/lyric/pic` 不再发车，播放器随后自动重试一次
+- **明确反馈**：播放键转圈、9 秒未出声 toast、35 秒才判失败；条目缺 ID 直接提示
+
+## 八、下载、音质与同步
+
+- 点下载弹出**音质选择**（跟随当前 / 128K / 192K / 320K / 无损），复用已解析直链不额外请求
+- 落盘到设置页配置的目录，Android 默认 `Android/data/com.lkii.solara/files/Music/<歌手> - <歌名>.mp3|flac`，桌面默认系统「音乐」文件夹
+- 播放音质同样为弹层单选，选择持久化到 QSettings
+- **队列持久化**：播放列表与当前索引写 QSettings（`player/queue`、`player/index`），退出 / 强杀后仍在，按 `source:id` 去重
+
+## 九、设置页（顶栏 ≡ 进入，全屏子页）
+
+外观（毛玻璃透明度 + 封面模糊开关）→ 播放音质 → 下载（默认音质 / 目录预设与自定义 + 写入测试）→ 存储与同步（本地 / WebDAV / 云数据库）→ 关于（版本、开发者、**版权与来源**、免责声明）。
+
+**存储与同步**
+
+- **本地**：`library.json` 存 App 私有目录
+- **WebDAV**：URL + 账号密码，PUT / GET 合并，404 / 409 自动 MKCOL；两个互斥开关——「下载的音乐同步到 WebDAV」（本地保留 + 下载完自动 PUT 到 `<WebDAV>/music/`）与「仅下载到 WebDAV」（下到缓存临时目录、上传成功后删除，本地不留文件）
+- **云数据库**：通用 JSON 端点 + Bearer Token，PUT 失败回退 POST
+
+**关于页文案的三级来源**（自动、无提示）
+
+- **联网**：从本仓库 README 拉取（`raw/main` → `raw/master` → GitHub API 三个候选，8 秒超时），解析「版权与来源」「免责声明」章节
+- **缓存**：成功后写 `AppDataLocation/readme_cache.md`，下次启动先用缓存再后台刷新
+- **内置**：全部失败时用编译期打包进安装包的本文对应章节
+- 每次启动都会尝试联网刷新；界面不显示当前来源，也没有手动刷新按钮
+
+## 十、工程结构
+
+```
+SolaraQt/
+├─ CMakeLists.txt              # QML 模块 Solara、Android 属性、OpenSSL 打包
+├─ src/                        # MusicApi / Lyrics / PlayerController / LibraryStore / SyncService / AppSettings
+│                              # app.rc（Windows exe 图标与版本信息）
+├─ qml/                        # Main / TopBar / BottomNav / HomePage / PlayPage / MinePage
+│                              # PlayerBar / QueueDrawer / FullLyrics / SearchOverlay / SettingsPage
+│                              # CoverStrip / SongRow / Icon / Theme(单例·含玻璃色板)
+│   └─ assets/                 # logo_src2.png 设计源图 / logo.png(512, 启动图) / logo.ico(Windows)
+├─ android/                    # Manifest、res(mipmap 图标 + anydpi-v26 自适应图标 / drawable 窗口底色 / values-v31 启动画面)
+├─ third_party/android_openssl/# arm64-v8a 与 x86_64 的 libssl_3 / libcrypto_3
+├─ tools/                      # 辅助脚本
+├─ docs/screenshots/           # 验证截图（手机 + 桌面）
+├─ dist/                       # 交付物：android/*.apk、windows/*.zip
+├─ build-android-arm64/        # 安卓打包（arm64-v8a）
+├─ build-android-x86_64/       # 安卓 AVD 调试（x86_64）
+├─ build-desktop/              # Windows 桌面构建
+└─ build-logs/                 # 各次构建日志
+```
+
+## 十一、构建
+
+| 组件 | 版本 / 说明 |
+| --- | --- |
+| Qt | 6.8.3（`android_arm64_v8a`、`android_x86_64`、`mingw_64`） |
+| CMake | ≥ 3.21 |
+| JDK | 17 |
+| Android SDK | platforms 34+、build-tools 34+ |
+| Android NDK | 27.2.12479018 |
+
+### Android（arm64-v8a）
+
+```powershell
+$env:PATH="<Qt>\mingw_64\bin;<Qt>\Tools\mingw1310_64\bin;"+$env:PATH
+$env:JAVA_HOME="<JDK17>"
+$env:ANDROID_SDK_ROOT="<AndroidSdk>"; $env:ANDROID_HOME="<AndroidSdk>"
+$env:ANDROID_NDK_ROOT="<AndroidSdk>\ndk\27.2.12479018"
+
+cmake -S . -B build-android-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_TOOLCHAIN_FILE="<Qt>\lib\cmake\Qt6\qt.toolchain.cmake" -DQT_ANDROID_ABIS=arm64-v8a
+cmake --build build-android-arm64 -j 8 --target apk
+```
+
+产物：`build-android-arm64/android-build/build/outputs/apk/debug/android-build-debug.apk`。
+x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
+
+### Windows 桌面
+
+```powershell
+$env:PATH="<Qt>\mingw_64\bin;<Qt>\Tools\mingw1310_64\bin;"+$env:PATH
+cmake -S . -B build-desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="<Qt>\mingw_64"
+cmake --build build-desktop -j 8
+
+# 打包：拷 exe 到干净目录后补齐 Qt 运行库
+mkdir dist\windows\飞雪音乐
+copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\飞雪音乐.exe
+& "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\飞雪音乐.exe
+Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.0-win64.zip -Force
+```
+
+桌面版窗口是竖屏比例（416×859），布局与手机一致；下载目录默认落到系统 `音乐` 文件夹。
+
+## 十二、关键实现说明
+
+1. **OpenSSL**：Qt for Android 不自带 TLS 后端，从 [KDAB/android_openssl](https://github.com/KDAB/android_openssl) 取 `ssl_3/<abi>/` 的 `libssl_3.so`、`libcrypto_3.so` 放 `third_party/android_openssl/<abi>/`，经 `QT_ANDROID_EXTRA_LIBS` 打进 APK
+2. **QML 单例**：`set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)` 必须在 `qt_add_qml_module` 之前
+3. **缓存**：`MusicApi` 内存 + `<CacheLocation>/apicache.json`（`QSaveFile` 延时落盘）
+4. **限流**：全局并发 2，429 / 1015 / 5xx 退避重试，失败结果同样缓存以保护上游
+5. **请求复用**：在途去重、两级 TTL 缓存、负缓存分级、封面零请求（用歌曲自带 `pic` 直链）、下载复用播放直链
+6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
+
+## 十三、已知限制
+
+- 部分 VIP / 版权歌曲 `types=url` 返回空串，界面提示"无可用直链"，需换音源或换歌；个别歌曲上游无歌词
+- Android 包当前为 **debug 签名**，正式上架请自行用 `apksigner` 重签
+- 云同步是通用 JSON 端点协议，不含厂商 SDK
+- 上游为第三方公共服务，稳定性与限流不受本应用控制
+
+## 十四、版权与来源
+
+- 应用名称：飞雪音乐
+- 开发者：JuValka
+- 开源协议：CC BY-NC-SA 4.0（署名—非商业性使用—相同方式共享），再分发须署名 JuValka、注明项目地址、保留协议并同样开放
+- 来源：GD音乐台（music.gdstudio.xyz）
+- 曲库内容、音频文件与歌词的版权归 GD音乐台及其上游音乐平台、权利人所有
+- 本应用仅按上层接口返回结果做展示与本地播放，不对内容做转存、再分发或商业利用
+
+## 十五、免责声明
+
+- 本应用仅供个人学习与自用，不提供、不上传、不分发任何音频文件
+- 曲库、直链与歌词的可用性、合法性与准确性由内容提供方负责
+- 请勿将本应用用于商业用途；因使用本应用产生的版权纠纷或损失由使用者自行承担
+- 权利人如认为相关内容侵权，请联系内容提供方处理；本应用不对内容做审核

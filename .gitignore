@@ -1,0 +1,25 @@
+# 构建产物与本地环境
+build-android-arm64/
+build-android-x86_64/
+build-desktop/
+build-*/
+build-logs/
+dist/
+
+# Qt / CMake 生成
+CMakeCache.txt
+CMakeFiles/
+*.user
+.qmake.stash
+
+# 本地文件
+*.log
+*.tmp
+desktop_err.txt
+desktop_out.txt
+err.txt
+out.txt
+
+# 系统
+.DS_Store
+Thumbs.db

@@ -1,0 +1,125 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Solara
+
+Drawer {
+    id: drawer
+
+    edge: Qt.BottomEdge
+    width: parent ? parent.width : 400
+    height: parent ? parent.height * 0.66 : 520
+    modal: true
+    padding: 0
+
+    background: Rectangle {
+        y: -28
+        width: parent.width
+        height: parent.height + 28
+        radius: 24
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#F9FBFF" }
+            GradientStop { position: 0.5; color: "#F0F5FE" }
+            GradientStop { position: 1.0; color: "#E6EFFC" }
+        }
+        border.color: Qt.rgba(0.62, 0.70, 0.84, 0.35)
+        border.width: 1
+
+        /* 顶部把手 */
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 34
+            width: 44
+            height: 4
+            radius: 2
+            color: Qt.rgba(0.42, 0.50, 0.64, 0.28)
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 14
+        anchors.bottomMargin: 10
+        spacing: 8
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+                text: "播放列表"
+                color: Theme.text
+                font.pixelSize: 17
+                font.bold: true
+            }
+            Text {
+                text: Player.queue.length
+                color: Theme.sub
+                font.pixelSize: 13
+            }
+            Item { Layout.fillWidth: true }
+
+            Text {
+                text: "清空"
+                color: Player.queue.length ? Theme.sub : Theme.faint
+                font.pixelSize: 12
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: if (Player.queue.length) Player.clearQueue()
+                }
+            }
+            Item { width: 14; height: 1 }
+            Item {
+                width: 30
+                height: 30
+                Icon {
+                    anchors.centerIn: parent
+                    kind: "close"
+                    size: 15
+                    tint: Theme.sub
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: drawer.close()
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: Theme.line
+        }
+
+        ListView {
+            id: queueList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 2
+            model: Player.queue
+
+            delegate: SongRow {
+                width: queueList.width
+                song: modelData
+                current: index === Player.currentIndex
+                removable: true
+                onPlayRequested: Player.playAt(index)
+                onRemoveRequested: Player.removeAt(index)
+            }
+        }
+
+        Text {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            visible: Player.queue.length === 0
+            text: "列表还是空的\n去搜索或点开榜单挑几首"
+            color: Theme.faint
+            font.pixelSize: 13
+            lineHeight: 1.3
+        }
+    }
+}
