@@ -14,7 +14,7 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `dist/android/飞雪音乐-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
+| Android | `Release 包 feixue-music-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
 | Windows | `dist/windows/飞雪音乐-1.7.0-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
 
 ---
