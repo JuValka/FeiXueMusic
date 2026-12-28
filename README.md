@@ -203,6 +203,7 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.0-win64
 
 - 应用名称：飞雪音乐
 - 开发者：JuValka
+- 项目地址：https://github.com/JuValka/FeiXueMusic
 - 开源协议：CC BY-NC-SA 4.0（署名—非商业性使用—相同方式共享），再分发须署名 JuValka、注明项目地址、保留协议并同样开放
 - 来源：GD音乐台（music.gdstudio.xyz）
 - 曲库内容、音频文件与歌词的版权归 GD音乐台及其上游音乐平台、权利人所有
