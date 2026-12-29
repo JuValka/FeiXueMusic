@@ -7,15 +7,15 @@
 | --- | --- |
 | 开发者 | JuValka |
 | 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
-| 当前版本 | 1.7.0（Android versionCode 12） |
+| 当前版本 | 1.7.1（Android versionCode 13） |
 | 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
 
 ## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `Release 包 feixue-music-1.7.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
-| Windows | `dist/windows/飞雪音乐-1.7.0-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
+| Android | `Release 包 feixue-music-1.7.1-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
+| Windows | `dist/windows/飞雪音乐-1.7.1-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
 
 ---
 
@@ -162,7 +162,7 @@ cmake --build build-android-arm64 -j 8 --target apk
 $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks <你的.jks> --ks-key-alias <别名> --ks-pass pass:<密码> --key-pass pass:<密码> `
-  --v1-signing-enabled true --v2-signing-enabled true --out 飞雪音乐-1.7.0-arm64-v8a.apk aligned.apk
+  --v1-signing-enabled true --v2-signing-enabled true --out 飞雪音乐-1.7.1-arm64-v8a.apk aligned.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -178,7 +178,7 @@ cmake --build build-desktop -j 8
 mkdir dist\windows\飞雪音乐
 copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\飞雪音乐.exe
 & "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\飞雪音乐.exe
-Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.0-win64.zip -Force
+Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.1-win64.zip -Force
 ```
 
 桌面版窗口是竖屏比例（416×859），布局与手机一致；下载目录默认落到系统 `音乐` 文件夹。

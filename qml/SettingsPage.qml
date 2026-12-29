@@ -777,7 +777,7 @@ Item {
 
                     Text { text: "关于"; color: Theme.text; font.pixelSize: 15; font.bold: true }
                     Text {
-                        text: "飞雪音乐 v1.7.0（Qt 6.8.3 · "
+                        text: "飞雪音乐 v1.7.1（Qt 6.8.3 · "
                               + (Qt.platform.os === "android" ? "Android"
                                  : Qt.platform.os === "windows" ? "Windows"
                                  : Qt.platform.os) + "）"

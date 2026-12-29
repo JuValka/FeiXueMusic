@@ -1,8 +1,8 @@
 #include <windows.h>
 IDI_ICON1 ICON "../qml/assets/logo.ico"
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,7,0,12
- PRODUCTVERSION 1,7,0,12
+ FILEVERSION 1,7,1,13
+ PRODUCTVERSION 1,7,1,13
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -15,11 +15,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "JuValka\0"
             VALUE "FileDescription", "飞雪音乐\0"
-            VALUE "FileVersion", "1.7.0\0"
+            VALUE "FileVersion", "1.7.1\0"
             VALUE "InternalName", "FeiXueMusic\0"
             VALUE "OriginalFilename", "飞雪音乐.exe\0"
             VALUE "ProductName", "飞雪音乐\0"
-            VALUE "ProductVersion", "1.7.0\0"
+            VALUE "ProductVersion", "1.7.1\0"
             VALUE "LegalCopyright", "CC BY-NC-SA 4.0 / JuValka\0"
         END
     END
