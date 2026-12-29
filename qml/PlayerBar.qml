@@ -253,6 +253,9 @@ Item {
             }
 
             handle: Item {
+                /* 自定义 handle 不会被样式自动定位，必须自己绑定 x */
+                x: progress.leftPadding + progress.visualPosition * (progress.availableWidth - width)
+                y: (progress.height - height) / 2
                 width: 10
                 height: 10
                 Rectangle {

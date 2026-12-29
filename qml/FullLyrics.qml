@@ -215,6 +215,9 @@ Popup {
                         }
                     }
                     handle: Item {
+                        /* 自定义 handle 不会被样式自动定位，必须自己绑定 x */
+                        x: fullProgress.leftPadding + fullProgress.visualPosition * (fullProgress.availableWidth - width)
+                        y: (fullProgress.height - height) / 2
                         width: 10
                         height: 10
                         Rectangle {
