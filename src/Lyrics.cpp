@@ -13,6 +13,14 @@ const QRegularExpression &timeRe()
     return re;
 }
 
+const QRegularExpression &offsetRe()
+{
+    // [offset:-500]：LRC 惯例，正值表示歌词应比音频更早出现
+    static const QRegularExpression re(QStringLiteral("\\[offset:\\s*(-?\\d+)\\s*\\]"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    return re;
+}
+
 const QRegularExpression &tagRe()
 {
     // [ti:] [ar:] [al:] [by:] [offset:] 等元信息标签
@@ -32,6 +40,12 @@ QVariantList parseLrc(const QString &text)
 
     const auto &tre = timeRe();
     const auto &gre = tagRe();
+
+    /* 整体时间偏移：上游不少歌词带 [offset:xxx]（毫秒），不处理就会整篇错位 */
+    double offsetSec = 0.0;
+    const QRegularExpressionMatch offMatch = offsetRe().match(text);
+    if (offMatch.hasMatch())
+        offsetSec = offMatch.captured(1).toDouble() / 1000.0;
     const QStringList rawLines = text.split(QLatin1Char('\n'));
 
     for (const QString &line : rawLines) {
@@ -50,7 +64,7 @@ QVariantList parseLrc(const QString &text)
                     frac += QLatin1Char('0');
                 ms = frac.left(3).toInt();
             }
-            stamps << (min * 60 + sec + ms / 1000.0);
+            stamps << (min * 60 + sec + ms / 1000.0 - offsetSec);
         }
         if (stamps.isEmpty())
             continue;
@@ -58,6 +72,7 @@ QVariantList parseLrc(const QString &text)
         QString content = line;
         content.remove(tre);
         content.remove(gre);
+        content.remove(offsetRe());
         content = content.trimmed();
         if (content.isEmpty())
             continue;
@@ -67,6 +82,15 @@ QVariantList parseLrc(const QString &text)
             m.insert(QStringLiteral("time"), t);
             m.insert(QStringLiteral("text"), content);
             out.append(m);
+        }
+    }
+
+    /* 偏移后可能出现负时间（offset 过大），夹到 0 保证第一条能被高亮 */
+    for (int i = 0; i < out.size(); ++i) {
+        QVariantMap m = out.at(i).toMap();
+        if (m.value(QStringLiteral("time")).toDouble() < 0.0) {
+            m.insert(QStringLiteral("time"), 0.0);
+            out[i] = m;
         }
     }
 

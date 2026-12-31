@@ -65,7 +65,7 @@ int MusicApi::priorityOf(const QString &kind)
     if (kind == QLatin1String("url"))
         return 0;   // 直链：决定能不能马上出声
     if (kind == QLatin1String("lyric"))
-        return 1;
+        return 0;   // 歌词与直链同级：切歌时两者必须一起飞，否则歌词总是慢半拍
     if (kind == QLatin1String("search") || kind == QLatin1String("playlist")
         || kind == QLatin1String("search_alt"))
         return 2;
@@ -186,23 +186,28 @@ void MusicApi::scheduleDiskSave()
         m_saveTimer.start();
 }
 
-bool MusicApi::cacheLookup(const QString &cacheKey, QVariant *out)
+bool MusicApi::cacheLookup(const QString &cacheKey, QVariant *out, bool allowExpired)
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     auto it = m_cache.find(cacheKey);
     if (it != m_cache.end()) {
-        if (it->expiresAt > now) {
+        if (it->expiresAt > now || allowExpired) {
             *out = it->value;
+            if (it->expiresAt <= now && !allowExpired)
+                m_cache.erase(it);
             return true;
         }
         m_cache.erase(it);
     }
     const QJsonObject entry = m_disk.value(cacheKey).toObject();
-    if (!entry.isEmpty() && entry.value(QStringLiteral("e")).toDouble() > now) {
-        const QVariant v = entry.value(QStringLiteral("v")).toVariant();
-        m_cache.insert(cacheKey, Entry{v, static_cast<qint64>(entry.value(QStringLiteral("e")).toDouble())});
-        *out = v;
-        return true;
+    if (!entry.isEmpty()) {
+        const qint64 exp = static_cast<qint64>(entry.value(QStringLiteral("e")).toDouble());
+        if (exp > now || allowExpired) {
+            const QVariant v = entry.value(QStringLiteral("v")).toVariant();
+            m_cache.insert(cacheKey, Entry{v, exp});
+            *out = v;
+            return true;
+        }
     }
     return false;
 }
@@ -294,9 +299,21 @@ void MusicApi::pump()
     while (m_active < kConcurrency && !m_queue.isEmpty()) {
         /* 找出第一个不处于熔断窗口的请求；同类型被熔断时整队等它恢复，
          * 期间不会因为「急着发」而把配额耗在必然失败的请求上。 */
+        /* 队列里还有「切歌必需」的请求（直链 / 歌词）时，封面等非关键请求不占并发槽，
+         * 保证一次切歌最多只有 1 个 url + 1 个 lyric 在飞。 */
+        bool playbackPending = false;
+        for (const Request &r : m_queue) {
+            if (priorityOf(r.kind) == 0) {
+                playbackPending = true;
+                break;
+            }
+        }
+
         int pick = -1;
         qint64 waitUntil = 0;
         for (int i = 0; i < m_queue.size(); ++i) {
+            if (playbackPending && priorityOf(m_queue.at(i).kind) > 0)
+                continue;   // 非关键请求先让路
             const qint64 bu = breakUntil(m_queue.at(i).kind);
             if (bu <= now) {
                 pick = i;
@@ -304,6 +321,14 @@ void MusicApi::pump()
             }
             if (waitUntil == 0 || bu < waitUntil)
                 waitUntil = bu;
+        }
+        if (pick < 0 && playbackPending) {
+            /* 播放请求都在熔断中：先安排等它们恢复，别让封面把配额吃掉 */
+            const qint64 bu0 = breakUntil(QStringLiteral("url"));
+            const qint64 bu1 = breakUntil(QStringLiteral("lyric"));
+            const qint64 bu = (bu0 == 0) ? bu1 : ((bu1 == 0) ? bu0 : qMin(bu0, bu1));
+            schedulePump(qMax<qint64>(qint64(50), bu - now + 20));
+            return;
         }
         if (pick < 0) {
             schedulePump(waitUntil - now + 20);
@@ -697,6 +722,12 @@ void MusicApi::requestUrl(const QString &id, const QString &source, const QStrin
     /* 直链接口自己正处于熔断窗口（被限流 / 源站宕机）：不再发必然失败的请求，
      * 直接把可重试状态回给播放器，由它延迟重试。 */
     if (breakUntil(QStringLiteral("url")) > QDateTime::currentMSecsSinceEpoch()) {
+        /* 熔断期间先用过期直链出声（CDN 直链一般仍可用），实在没有才报失败 */
+        QVariant stale;
+        if (cacheLookup(cacheKey, &stale, true) && !stale.toString().isEmpty()) {
+            emit urlResolved(key, stale.toString());
+            return;
+        }
         emit urlFailed(key, QStringLiteral("上游暂时不可用（直链接口熔断中），稍后自动重试"));
         return;
     }
@@ -766,7 +797,12 @@ void MusicApi::requestLyric(const QString &id, const QString &source)
     const QString cacheKey = QStringLiteral("lyric|%1|%2").arg(source, id);
     /* 歌词接口自己处于熔断窗口时直接给空结果（歌词接口同样吃配额） */
     if (breakUntil(QStringLiteral("lyric")) > QDateTime::currentMSecsSinceEpoch()) {
-        emit lyricResolved(id, QString());
+        /* 熔断期间宁可用旧歌词，也不要让播放页空着 */
+        QVariant stale;
+        if (cacheLookup(cacheKey, &stale, true))
+            emit lyricResolved(id, stale.toString());
+        else
+            emit lyricResolved(id, QString());
         return;
     }
     QVariant hit;

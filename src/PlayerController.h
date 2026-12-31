@@ -26,6 +26,8 @@ class PlayerController : public QObject
     Q_PROPERTY(QString coverUrl READ coverUrl NOTIFY coverUrlChanged)
     Q_PROPERTY(QVariantList lyrics READ lyrics NOTIFY lyricsChanged)
     Q_PROPERTY(int lyricIndex READ lyricIndex NOTIFY lyricIndexChanged)
+    /** 歌词请求进行中：UI 用「歌词加载中」而不是「暂无歌词」，避免切歌瞬间误判 */
+    Q_PROPERTY(bool lyricPending READ lyricPending NOTIFY lyricPendingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
@@ -56,6 +58,7 @@ public:
     QString quality() const { return m_quality; }
     bool hasSong() const { return !m_currentSong.isEmpty(); }
     bool favorite() const;
+    bool lyricPending() const { return _lyricPending; }
     bool downloading() const { return _downloading; }
     qreal downloadProgress() const { return _downloadProgress; }
 
@@ -87,6 +90,7 @@ signals:
     void coverUrlChanged();
     void lyricsChanged();
     void lyricIndexChanged();
+    void lyricPendingChanged();
     void positionChanged();
     void durationChanged();
     void playingChanged();
@@ -156,5 +160,7 @@ private:
     QNetworkAccessManager _downloadNam;
     QNetworkReply *_downloadReply = nullptr;
     bool _downloading = false;
+    /** 当前歌词是否还在请求中（切歌瞬间为 true） */
+    bool _lyricPending = false;
     qreal _downloadProgress = 0.0;
 };

@@ -288,8 +288,13 @@ PlayerController::PlayerController(MusicApi *api, LibraryStore *library, QObject
             return;
         m_lyrics = Lyrics::parseLrc(lrc);
         m_lyricIndex = -1;
+        if (_lyricPending) {
+            _lyricPending = false;
+            emit lyricPendingChanged();
+        }
         emit lyricsChanged();
         emit lyricIndexChanged();
+        /* 歌词常常比直链晚到几秒：解析完立刻按当前播放位置对齐，而不是从第一行重新开始 */
         updateLyricIndex();
     });
     connect(m_api, &MusicApi::coverResolved, this, [this](const QString &picId, const QString &url) {
@@ -334,6 +339,10 @@ void PlayerController::resetForNewSong()
     _currentUrl.clear();
     m_lyrics.clear();
     m_lyricIndex = -1;
+    if (_lyricPending) {
+        _lyricPending = false;
+        emit lyricPendingChanged();
+    }
     m_position = 0;
     m_duration = 0;
     m_urlRetried = false;
@@ -446,8 +455,13 @@ void PlayerController::startCurrent(bool nocache)
     const QString lyricId = m_currentSong.value(QStringLiteral("lyric_id")).toString().isEmpty()
                                 ? m_currentSong.value(QStringLiteral("id")).toString()
                                 : m_currentSong.value(QStringLiteral("lyric_id")).toString();
-    if (!lyricId.isEmpty())
+    if (!lyricId.isEmpty()) {
+        if (!_lyricPending) {
+            _lyricPending = true;
+            emit lyricPendingChanged();
+        }
         m_api->requestLyric(lyricId, metaSource);
+    }
 
     // 封面：歌曲自带 http 图片直接用，否则走 pic 接口
     const QString pic = m_currentSong.value(QStringLiteral("pic")).toString();

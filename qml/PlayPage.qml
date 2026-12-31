@@ -196,7 +196,7 @@ Item {
                 visible: Player.lyrics.length === 0
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Player.hasSong ? (Player.loading ? "歌词加载中…" : "暂无歌词") : "歌词会在这里滚动"
+                    text: Player.hasSong ? (Player.lyricPending || Player.loading ? "歌词加载中…" : "暂无歌词") : "歌词会在这里滚动"
                     color: Theme.faint
                     font.pixelSize: 13
                 }

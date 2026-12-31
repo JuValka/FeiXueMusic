@@ -7,16 +7,16 @@
 | --- | --- |
 | 开发者 | JuValka |
 | 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
-| 当前版本 | 1.7.2（Android versionCode 14） |
+| 当前版本 | 1.7.3（Android versionCode 15） |
 | 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
 
 ## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.7.2-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
-| Windows | `飞雪音乐-1.7.2-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.7.2-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.7.3-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
+| Windows | `飞雪音乐-1.7.3-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.7.3-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
@@ -83,7 +83,9 @@
 ## 七、播放可靠性
 
 - **预热**：进「我的」预解析前 2 首、播放时预解析队列下一首，命中缓存基本秒开
-- **直链请求插队**：`url` 排到队首，不被歌词 / 封面 / 搜索挤占并发
+- **切歌只有 2 个请求**：`url` 与 `lyric` 同级优先、同时发出，队列里还有这两类时封面 / 搜索 / 榜单不占并发槽；两者都命中缓存时为 **0 请求**
+- **歌词与歌曲同步**：解析 `[offset:±ms]` 整体偏移（上游歌词普遍带，以前整篇错位）；歌词比直链晚到时按当前播放位置立即对齐，不再从第一行重来；未到位时显示「歌词加载中…」而不是「暂无歌词」
+- **榜单每榜 20 首**：三个榜单 `limit=20`，单次响应更小、更快，也少占配额
 - **音质降级链**：999 → 320 → 192 → 128 逐级下探，每级先 nocache 重试
 - **失败分级**：仅服务端明确返回空 url 才记 5 分钟负缓存；网络抖动 20 秒；429 / 5xx 完全不写负缓存
 - **跨音质复用**：同曲在别的音质解析成功过就直接复用；上游整体挂掉时连过期直链也用于兜底出声
@@ -173,8 +175,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.7.2-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.7.2-arm64-v8a.apk
+  --out FeiXueMusic-1.7.3-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.7.3-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -190,7 +192,7 @@ cmake --build build-desktop -j 8
 mkdir dist\windows\飞雪音乐
 copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\FeiXueMusic.exe
 & "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\FeiXueMusic.exe
-Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.2-win64.zip -Force
+Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.3-win64.zip -Force
 ```
 
 桌面版窗口是竖屏比例（416×859），布局与手机一致；下载目录默认落到系统 `音乐` 文件夹。
@@ -207,7 +209,7 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.2-win64
 ## 十三、已知限制
 
 - 部分 VIP / 版权歌曲 `types=url` 返回空串，界面提示"无可用直链"，需换音源或换歌；个别歌曲上游无歌词
-- Android 包为 **Release 编译 + 固定发布证书签名**（DN `CN=JuValka`）；1.7.0 / 1.7.1 用的是另一把旧密钥，升级到 1.7.2 需先卸载旧版，之后各版本可正常覆盖安装
+- Android 包为 **Release 编译 + 固定发布证书签名**（DN `CN=JuValka`）；1.7.0 / 1.7.1 用的是另一把旧密钥，升级到 1.7.2 及以后需先卸载旧版，之后各版本可正常覆盖安装
 - 云同步是通用 JSON 端点协议，不含厂商 SDK
 - 上游为第三方公共服务，稳定性与限流不受本应用控制
 

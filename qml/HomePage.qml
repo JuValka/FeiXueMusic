@@ -39,7 +39,7 @@ Item {
     function openChart(id, list) {
         if (!list || list.length === 0) {
             page.Window.window.showToast("榜单还在加载，稍等一下");
-            MusicApi.loadPlaylist(id, 50);
+            MusicApi.loadPlaylist(id, 20);
             return;
         }
         Player.setQueue(list);
@@ -48,9 +48,9 @@ Item {
     }
 
     function loadAll() {
-        MusicApi.loadPlaylist("3778678", 50);
-        MusicApi.loadPlaylist("19723756", 50);
-        MusicApi.loadPlaylist("3779629", 50);
+        MusicApi.loadPlaylist("3778678", 20);
+        MusicApi.loadPlaylist("19723756", 20);
+        MusicApi.loadPlaylist("3779629", 20);
     }
 
     Component.onCompleted: loadAll()

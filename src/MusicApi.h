@@ -37,7 +37,7 @@ public:
 
     Q_INVOKABLE void search(const QString &keyword, const QString &source,
                             int count = 20, int page = 1);
-    Q_INVOKABLE void loadPlaylist(const QString &playlistId, int limit = 50);
+    Q_INVOKABLE void loadPlaylist(const QString &playlistId, int limit = 20);
     Q_INVOKABLE void requestUrl(const QString &id, const QString &source,
                                 const QString &quality, bool nocache = false);
     Q_INVOKABLE void requestLyric(const QString &id, const QString &source);
@@ -94,7 +94,8 @@ private:
     /** 该接口类型的熔断截止时间（0 表示未熔断） */
     qint64 breakUntil(const QString &kind) const { return _breakUntil.value(kind, 0); }
 
-    bool cacheLookup(const QString &cacheKey, QVariant *out);
+    /** allowExpired：命中已过期条目也返回，用于上游不可用时拿旧结果兜底出声 */
+    bool cacheLookup(const QString &cacheKey, QVariant *out, bool allowExpired = false);
     void cacheStore(const QString &cacheKey, const QVariant &value, qint64 ttlMs);
     void loadDiskCache();
     void scheduleDiskSave();

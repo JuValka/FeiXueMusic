@@ -47,7 +47,7 @@ Popup {
         searching = true;
         results = [];
         resultTitle = "榜单 · " + label;
-        MusicApi.loadPlaylist(id, 50);
+        MusicApi.loadPlaylist(id, 20);
     }
 
     onOpened: field.forceActiveFocus()

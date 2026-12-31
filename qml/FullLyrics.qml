@@ -150,7 +150,7 @@ Popup {
                     Text {
                         anchors.centerIn: parent
                         visible: Player.lyrics.length === 0
-                        text: Player.hasSong ? "暂无歌词\n点这里重新拉取" : "先播放一首歌"
+                        text: Player.hasSong ? (Player.lyricPending ? "歌词加载中…\n点这里可重试" : "暂无歌词\n点这里重新拉取") : "先播放一首歌"
                         color: Theme.faint
                         font.pixelSize: 14
                         horizontalAlignment: Text.AlignHCenter
