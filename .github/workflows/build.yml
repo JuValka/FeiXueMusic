@@ -105,8 +105,12 @@ jobs:
   android:
     name: Android (arm64-v8a)
     runs-on: ubuntu-22.04
+    # Qt 6.8.3 的 Android 包只在 Qt 在线安装器提供，公益镜像（aqt）最高到 6.7.3，
+    # 因此这里用 6.7.3 出包；失败也不阻塞 Linux / Windows 发布。
+    continue-on-error: true
     env:
-      ANDROID_NDK_VERSION: '27.2.12479018'
+      QT_VERSION: '6.7.3'
+      ANDROID_NDK_VERSION: '26.1.10909125'
     steps:
       - uses: actions/checkout@v4
 
@@ -173,7 +177,7 @@ jobs:
 
   release:
     name: Publish Release
-    needs: [linux, windows, android]
+    needs: [linux, windows]
     if: contains(github.event.head_commit.message, '[release]') || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
