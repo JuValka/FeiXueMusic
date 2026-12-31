@@ -60,7 +60,6 @@
 - **启动链路（Android）**：系统启动画面（`values-v31`：纯色 `#EDF3FD` + 透明图标 + duration 0，避免与自定义启动页重复）→ **Java 原生启动覆盖层**（`android/src/com/lkii/solara/FeiXueActivity.java`：`TOP_BOTTOM` 渐变 + `drawable-nodpi/splash_logo.png` 116dp + 「飞雪音乐 / 极简 · 毛玻璃 · 无损」）→ 首帧后 900ms 淡出（2600ms 兜底）→ 首页；QML 启动图在 Android 上不显示，全链路只有一张启动图，无黑帧、无二次图标
   - **桌面端**仍使用 QML 启动页（`Main.qml` 的 `splash`，1100ms 淡出 / 1550ms 隐藏）
   - 窗口底色 `windowBackground` 设为同色 `@drawable/window_bg`，消除 Qt 首帧之前的黑屏
-  - 窗口底色 `windowBackground` 设为同色 `@drawable/window_bg`，消除 Qt 首帧之前的黑屏
 - **状态栏沉浸（edge-to-edge）**：`SystemBar`（`src/SystemBar.*`）用 JNI 设 `setStatusBarColor(TRANSPARENT)` + `LAYOUT_FULLSCREEN`，页面背景自己画到状态栏区域 —— 状态栏颜色永远等于当前画面的真实颜色，切页 / 换封面 / 调毛玻璃都天然一致，不靠取色。状态栏高度（`status_bar_height`）经 `SystemBar.topInset` 下发，顶栏 / 设置页 / 搜索 / 全屏歌词按 `topPad` 内缩，控件不会被状态栏压住；图标明暗按顶部色带亮度自动切
 
 ## 五、播放页
@@ -82,8 +81,12 @@
 - **失败分级**：仅服务端明确返回空 url 才记 5 分钟负缓存；网络抖动 20 秒；429 / 5xx 完全不写负缓存
 - **跨音质复用**：同曲在别的音质解析成功过就直接复用；上游整体挂掉时连过期直链也用于兜底出声
 - **换源兜底**：原音源全音质无链时按「歌名 + 歌手」到另一音源重找
-- **快速失败窗口**：收到 429 / 1015 / 5xx 后 15 秒内 `url/lyric/pic` 不再发车，播放器随后自动重试一次
+- **出口限速**：全局令牌桶（容量 3、0.25 个/秒 ≈ 15 次/分钟）+ 并发 2，统一排队；队列优先级 `url > lyric > search/playlist > pic`（实测 24 次/分钟仍会撞 429）
+- **快速失败窗口**：429 / 1015 冻结整个出口（按 IP 计）；521 / 503 只熔断出事的那类接口，播放的直链接口不被榜单故障连坐
+- **遵守 Retry-After**：上游给了就严格照做；没给则指数退避 + 抖动（0.75–1.25），上限 120 秒
+- **按类型熔断**：连续 3 次失败后按 `wait × streak` 熔断该接口类型，上限 5 分钟；某一类接口挂掉不影响其它类
 - **明确反馈**：播放键转圈、9 秒未出声 toast、35 秒才判失败；条目缺 ID 直接提示
+- **状态码含义与实测结论**：见 `docs/api-status.md`；共享缓存代理见 `tools/cache-proxy/`
 
 ## 八、下载、音质与同步
 
@@ -122,8 +125,8 @@ SolaraQt/
 │   └─ assets/                 # logo_src2.png 设计源图 / logo.png(512, 启动图) / logo.ico(Windows)
 ├─ android/                    # Manifest、res(mipmap 图标 + anydpi-v26 自适应图标 / drawable 窗口底色 / values-v31 启动画面)
 ├─ third_party/android_openssl/# arm64-v8a 与 x86_64 的 libssl_3 / libcrypto_3
-├─ tools/                      # 辅助脚本
-├─ docs/screenshots/           # 验证截图（手机 + 桌面）
+├─ tools/                      # 辅助脚本 + cache-proxy（Cloudflare Worker 共享缓存）
+├─ docs/                       # api-status.md（状态码实测）、screenshots/（验证截图）
 ├─ dist/                       # 交付物：android/*.apk、windows/*.zip
 ├─ build-android-arm64/        # 安卓打包（arm64-v8a）
 ├─ build-android-x86_64/       # 安卓 AVD 调试（x86_64）
@@ -188,7 +191,7 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.1-win64
 1. **OpenSSL**：Qt for Android 不自带 TLS 后端，从 [KDAB/android_openssl](https://github.com/KDAB/android_openssl) 取 `ssl_3/<abi>/` 的 `libssl_3.so`、`libcrypto_3.so` 放 `third_party/android_openssl/<abi>/`，经 `QT_ANDROID_EXTRA_LIBS` 打进 APK
 2. **QML 单例**：`set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)` 必须在 `qt_add_qml_module` 之前
 3. **缓存**：`MusicApi` 内存 + `<CacheLocation>/apicache.json`（`QSaveFile` 延时落盘）
-4. **限流**：全局并发 2，429 / 1015 / 5xx 退避重试，失败结果同样缓存以保护上游
+4. **限流**：全局令牌桶 15 次/分钟 + 并发 2；429 / 1015 冻结整个出口，521 / 503 只熔断对应接口类型；遵守 `Retry-After`
 5. **请求复用**：在途去重、两级 TTL 缓存、负缓存分级、封面零请求（用歌曲自带 `pic` 直链）、下载复用播放直链
 6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
 
