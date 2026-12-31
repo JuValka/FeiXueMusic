@@ -56,10 +56,10 @@ jobs:
           done
           # Qt 自带的第三方运行库（ICU 等）在 $QT_ROOT_DIR/lib 下，按 ldd 结果一并收进包里
           for dep in $(ldd build/appSolaraQt | awk '{print $3}' | grep -v '^$'); do
-            case "$dep" in "$QT_ROOT_DIR"/*) cp -a "$dep" "$STAGE/lib/";; esac
+            case "$dep" in "$QT_ROOT_DIR"/*) cp -aL "$dep" "$STAGE/lib/";; esac
           done
           for dep in $(ldd "$QT_ROOT_DIR/lib/libQt6Core.so.6" | awk '{print $3}' | grep -v '^$'); do
-            case "$dep" in "$QT_ROOT_DIR"/*) cp -a "$dep" "$STAGE/lib/";; esac
+            case "$dep" in "$QT_ROOT_DIR"/*) cp -aL "$dep" "$STAGE/lib/";; esac
           done
           # 自检：Qt 侧依赖不允许出现 "not found"
           ldd build/appSolaraQt | grep "not found" && echo "存在缺失依赖" && exit 1 || true
