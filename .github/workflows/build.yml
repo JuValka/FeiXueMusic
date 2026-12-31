@@ -41,7 +41,7 @@ jobs:
         run: |
           set -eux
           VERSION=$(grep -m1 'project(SolaraQt VERSION' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
-          NAME="飞雪音乐-${VERSION}-linux-x86_64"
+          NAME="FeiXueMusic-${VERSION}-linux-x86_64"
           STAGE="dist/${NAME}"
           mkdir -p "$STAGE/lib" "$STAGE/plugins"
           cp build/appSolaraQt "$STAGE/飞雪音乐"
@@ -90,7 +90,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(SolaraQt VERSION ([0-9.]+)').Matches[0].Groups[1].Value
-          $name = "飞雪音乐-$ver-win64"
+          $name = "FeiXueMusic-$ver-win64"
           $stage = "dist\$name"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item build\appSolaraQt.exe "$stage\飞雪音乐.exe"
@@ -127,6 +127,7 @@ jobs:
           host: linux
           target: android
           arch: android_arm64_v8a
+          modules: qtmultimedia
           cache: true
 
       - name: Install Android SDK / NDK
@@ -165,9 +166,9 @@ jobs:
           if [ -n "${KS_B64:-}" ] && [ -n "${KS_PW:-}" ]; then
             echo "$KS_B64" | base64 -d > /tmp/release.jks
             "$BT/zipalign" -f -p 4 "$UNSIGNED" /tmp/aligned.apk
-            "$BT/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PW" --key-pass "pass:${KEY_PW:-$KS_PW}" --v1-signing-enabled true --v2-signing-enabled true --out "dist/飞雪音乐-${VERSION}-arm64-v8a.apk" /tmp/aligned.apk
+            "$BT/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PW" --key-pass "pass:${KEY_PW:-$KS_PW}" --v1-signing-enabled true --v2-signing-enabled true --out "dist/FeiXueMusic-${VERSION}-arm64-v8a.apk" /tmp/aligned.apk
           else
-            cp "$UNSIGNED" "dist/飞雪音乐-${VERSION}-arm64-v8a-unsigned.apk"
+            cp "$UNSIGNED" "dist/FeiXueMusic-${VERSION}-arm64-v8a-unsigned.apk"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -201,9 +202,9 @@ jobs:
           name: 飞雪音乐 v${{ steps.v.outputs.version }}
           body: |
             自动构建产物（GitHub Actions）：
-            - Linux x86_64：`飞雪音乐-<版本>-linux-x86_64.tar.gz`，解压后运行 `run.sh`（自带 Qt 运行库）
-            - Windows x64：`飞雪音乐-<版本>-win64.zip`，解压后双击 `飞雪音乐.exe`
-            - Android arm64-v8a：`飞雪音乐-<版本>-arm64-v8a.apk`（未配置签名 Secrets 时为 `-unsigned.apk`，需自行签名）
+            - Linux x86_64：`FeiXueMusic-<版本>-linux-x86_64.tar.gz`，解压后运行 `run.sh`（自带 Qt 运行库）
+            - Windows x64：`FeiXueMusic-<版本>-win64.zip`，解压后双击 `飞雪音乐.exe`
+            - Android arm64-v8a（Qt 6.7.3 构建）：`FeiXueMusic-<版本>-arm64-v8a.apk`（未配置签名 Secrets 时为 `-unsigned.apk`，需自行签名）
           files: dist/*
           fail_on_unmatched_files: false
           generate_release_notes: true
