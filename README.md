@@ -20,6 +20,9 @@
 
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
+- Android 侧 CI 用 **Qt 6.7.3**（Qt 6.8.3 的 Android 包只在 Qt 在线安装器提供，公开镜像取不到），桌面端仍是 6.8.3
+- 想让它自动签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 即可，产物会变成 `FeiXueMusic-<版本>-arm64-v8a.apk`（必须与你已发布版本的密钥库一致，否则只能卸载重装）
+
 ---
 
 ## 一、上游接口
