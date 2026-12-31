@@ -21,8 +21,8 @@
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
 - Android 侧 CI 用 **Qt 6.7.3**（Qt 6.8.3 的 Android 包只在 Qt 在线安装器提供，公开镜像取不到），桌面端仍是 6.8.3
-- Android 产物由 CI 用**仓库固定的发布证书**签名（Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`），产物名 `FeiXueMusic-<版本>-arm64-v8a.apk`
-- 发布证书 SHA-256 指纹：`71:6E:4E:60:B7:0F:1A:33:B3:76:11:3E:9A:18:F9:D9:8B:02:10:E0:19:39:DE:71:D2:9C:B9:94:07:17:56:CE`（DN `CN=JuValka, OU=FeiXueMusic, O=JuValka, C=CN`，RSA 4096，有效期至 2057 年）。私钥不入库，只以 Secrets 形式存在；如需本地出包用同一密钥库，否则签名不一致会导致覆盖安装失败
+- Android 产物由 CI 用**仓库内固定发布证书** `android/keystore/feixue-release.jks`（密码在 `android/keystore/keystore.properties`）签名，产物名 `FeiXueMusic-<版本>-arm64-v8a.apk`；若配置了 Secrets 则优先用 Secrets
+- ⚠️ 该证书**随仓库公开分发**（便于任何人复现同一签名的包），因此签名只代表「与官方包同一把钥匙、可覆盖安装」，不代表来源可信。发布证书 SHA-256 指纹：`71:6E:4E:60:B7:0F:1A:33:B3:76:11:3E:9A:18:F9:D9:8B:02:10:E0:19:39:DE:71:D2:9C:B9:94:07:17:56:CE`（DN `CN=JuValka, OU=FeiXueMusic, O=JuValka, C=CN`，RSA 4096，有效期至 2057 年）。本地出包请直接用它，换钥匙会导致覆盖安装失败
 
 ---
 
@@ -166,7 +166,7 @@ cmake --build build-android-arm64 -j 8 --target apk
 
 产物：`build-android-arm64/android-build/build/outputs/apk/release/android-build-release-unsigned.apk`（Release 会输出未签名包）。
 
-签名出包（用发布证书，密钥库不入库；证书指纹见「快速开始」一节）：
+签名出包（用仓库内发布证书 `android/keystore/feixue-release.jks`；证书指纹见「快速开始」一节）：
 
 ```powershell
 $bt="<AndroidSdk>\build-tools\35.0.0"

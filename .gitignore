@@ -31,8 +31,11 @@ docs/screenshots/*.png
 !docs/screenshots/r2_home.png
 .commitmsg.txt
 
-# 签名材料不入库
+# 通用签名材料忽略
 *.jks
 *.keystore
 *.p12
 pass.txt
+# 例外：仓库内置的发布证书（用户要求随仓库分发，便于 CI 与本地出包保持一致）
+!android/keystore/feixue-release.jks
+!android/keystore/keystore.properties
