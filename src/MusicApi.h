@@ -19,8 +19,9 @@ class QNetworkRequest;
  * 只使用仓库文档里已列出的 5 个动作：search / playlist / url / lyric / pic。
  * 上游：https://music-api.gdstudio.xyz/api.php?types=...&...
  *
- * 内置：内存 + 磁盘两级缓存（歌词 30 天、封面 7 天、歌单 6 小时、搜索 1 小时、直链 10 分钟），
- *      全局并发 2、失败退避重试，避免把共享接口打爆。
+ * 内置：内存 + 磁盘两级缓存（歌词 30 天、封面 7 天、歌单 6 小时、搜索 1 小时、直链 40 分钟），
+ *      统一出口限速（令牌桶 ≈24 次/分钟 + 并发 2）、按优先级排队（直链 > 歌词 > 搜索 > 封面）、
+ *      遵守上游 Retry-After、指数退避 + 抖动、按接口类型熔断，尽量把请求量压到限流阈值以下。
  */
 class MusicApi : public QObject
 {
@@ -82,6 +83,17 @@ private:
     void pump();
     void handleReply(QNetworkReply *reply);
 
+    /** 队列优先级：数字越小越先拿到令牌，直链优先保证「点下去能尽快出声」 */
+    static int priorityOf(const QString &kind);
+    /** 令牌桶：按时间补充令牌，控制单位时间内的上游请求数 */
+    void refillTokens(qint64 nowMs);
+    /** 单次泵调度，已存在更早的定时就不重复设置 */
+    void schedulePump(qint64 delayMs);
+    /** 指数退避 + 抖动（毫秒），用于限流 / 5xx 后重排队 */
+    static qint64 backoffMs(int attempt, qint64 base);
+    /** 该接口类型的熔断截止时间（0 表示未熔断） */
+    qint64 breakUntil(const QString &kind) const { return _breakUntil.value(kind, 0); }
+
     bool cacheLookup(const QString &cacheKey, QVariant *out);
     void cacheStore(const QString &cacheKey, const QVariant &value, qint64 ttlMs);
     void loadDiskCache();
@@ -96,9 +108,15 @@ private:
     QHash<QString, QString> m_inflight;
     /** 上游限流后的全局冷却截止时间 */
     qint64 m_cooldownUntil = 0;
-    /** 上游整体不可用（429 / 5xx / 521）的冷却截止：期间直接快速失败，不再空耗请求 */
-    qint64 m_upstreamDownUntil = 0;
     QTimer m_pumpTimer;
+
+    /* ---- 令牌桶状态：容量 3（只允许打开页面时的小突发），每秒补充 0.25 个 ≈ 15 次/分钟 ---- */
+    double _tokens = 3.0;
+    qint64 _lastRefillMs = 0;
+
+    /* ---- 按接口类型的熔断与失败连击计数，避免某一类接口把配额全烧掉 ---- */
+    QHash<QString, qint64> _breakUntil;
+    QHash<QString, int> _failStreak;
 
     QHash<QString, Entry> m_cache;
     QJsonObject m_disk;

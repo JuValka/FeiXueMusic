@@ -10,7 +10,9 @@
 #include <QFileInfo>
 #include <QSslSocket>
 #include <QSaveFile>
+#include <QRandomGenerator>
 #include <QDebug>
+#include <algorithm>
 
 namespace {
 const QString kDefaultBase = QStringLiteral("https://music-api.gdstudio.xyz/api.php");
@@ -29,12 +31,65 @@ constexpr qint64 TTL_URL_ERROR = 20LL * 1000;
 constexpr qint64 TTL_ALT_SEARCH = 6LL * 60 * 60 * 1000;
 /** 封面接口失败/为空时的短负缓存 */
 constexpr qint64 TTL_PIC_EMPTY = 30LL * 60 * 1000;
+
+/* ---- 出口限速参数 ----
+ * 上游是共享的公益接口，Cloudflare 侧按 IP 限流。这里用令牌桶把「单位时间请求数」
+ * 钉在阈值以下，而不是失败后猛重试：桶容量 5 允许短时间内打开页面时的小突发，
+ * 之后按 0.4 个/秒（≈24 次/分钟）匀速放行。 */
+constexpr double kBucketCap = 3.0;
+constexpr double kRefillPerSec = 0.25;   // 15 次/分钟，实测 6 个请求连发就会触发 429，宁可慢一点
+/** 首发 + 1 次就地重试；再不行就快速失败交给上层（播放器有自己的 8~15 秒重试） */
+constexpr int kMaxAttempts = 2;
+/** 连续失败多少次后把该接口类型熔断得更久 */
+constexpr int kStreakToLongBreak = 3;
+/** 单次冷却上限，避免上游 Retry-After 给个超大值把应用卡死 */
+constexpr qint64 kMaxCooldown = 120LL * 1000;
+/** 磁盘缓存条目上限，超出时按到期时间丢弃最旧的一半 */
+constexpr int kMaxDiskEntries = 4000;
+
+/* Cloudflare / 源站故障类状态码：521/522/523/524/525 是「回源失败/源站不可达」，
+ * 502/504 是网关错误。这些不是客户端打太快，只能退避等待，退避要给得更长。 */
+inline bool isOriginDownStatus(int status)
+{
+    switch (status) {
+    case 502: case 504: case 521: case 522: case 523: case 524: case 525:
+        return true;
+    default:
+        return false;
+    }
 }
+}
+
+int MusicApi::priorityOf(const QString &kind)
+{
+    if (kind == QLatin1String("url"))
+        return 0;   // 直链：决定能不能马上出声
+    if (kind == QLatin1String("lyric"))
+        return 1;
+    if (kind == QLatin1String("search") || kind == QLatin1String("playlist")
+        || kind == QLatin1String("search_alt"))
+        return 2;
+    return 3;       // 封面等：最不影响可用性
+}
+
+qint64 MusicApi::backoffMs(int attempt, qint64 base)
+{
+    // base * 2^attempt，再乘 0.75~1.25 的抖动，避免多端同时重试再次撞在限流窗口上
+    const qint64 raw = base * (1LL << qBound(0, attempt, 5));
+    const double jitter = 0.75 + (QRandomGenerator::global()->generateDouble() * 0.5);
+    return qMin<qint64>(qint64(raw * jitter), kMaxCooldown);
+}
+
 
 MusicApi::MusicApi(QObject *parent)
     : QObject(parent)
 {
     m_baseUrl = kDefaultBase;
+    /* 允许不改代码就切到自建缓存代理（见 tools/cache-proxy）：
+     * 环境变量 FEIXUE_API_BASE 优先，其次 QSettings 的 api/baseUrl。 */
+    const QString envBase = qEnvironmentVariable("FEIXUE_API_BASE").trimmed();
+    if (!envBase.isEmpty())
+        m_baseUrl = envBase;
     qInfo() << "[MusicApi] TLS available:" << QSslSocket::supportsSsl()
             << QSslSocket::sslLibraryVersionString();
 
@@ -92,8 +147,37 @@ void MusicApi::loadDiskCache()
     if (!f.open(QIODevice::ReadOnly))
         return;
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (doc.isObject())
-        m_disk = doc.object();
+    if (!doc.isObject())
+        return;
+    m_disk = doc.object();
+
+    /* 启动时顺手清理：过期条目直接丢；条目过多时按到期时间保留最新的一部分，
+     * 避免缓存文件随使用时间无限膨胀（写入是整份重写，越大会越慢）。 */
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const QStringList keys = m_disk.keys();
+    QList<QPair<qint64, QString>> alive;
+    alive.reserve(keys.size());
+    for (const QString &k : keys) {
+        const QJsonObject e = m_disk.value(k).toObject();
+        const qint64 exp = static_cast<qint64>(e.value(QStringLiteral("e")).toDouble());
+        if (e.isEmpty() || exp <= now || !e.contains(QStringLiteral("v"))) {
+            m_disk.remove(k);
+            continue;
+        }
+        alive.append({exp, k});
+    }
+    if (alive.size() > kMaxDiskEntries) {
+        std::sort(alive.begin(), alive.end(), [](const QPair<qint64, QString> &a,
+                                                const QPair<qint64, QString> &b) {
+            return a.first < b.first;
+        });
+        const int drop = alive.size() - kMaxDiskEntries / 2;
+        for (int i = 0; i < drop; ++i)
+            m_disk.remove(alive.at(i).second);
+        qInfo() << "[MusicApi] 磁盘缓存裁剪" << drop << "条，保留" << m_disk.size();
+    }
+    if (m_disk.size() != keys.size())
+        scheduleDiskSave();
 }
 
 void MusicApi::scheduleDiskSave()
@@ -158,25 +242,80 @@ void MusicApi::enqueue(const Request &req)
         return;
     if (!req.cacheKey.isEmpty())
         m_inflight.insert(req.cacheKey, req.kind);
-    // 直链请求决定"能不能马上出声"，插到队首，不被歌词/封面/搜索挡住
-    if (req.kind == QStringLiteral("url"))
-        m_queue.prepend(req);
-    else
-        m_queue.append(req);
+
+    /* 按优先级插入队列（同级保持先来先服务）：
+     * url > lyric > search/playlist > pic，保证「点下去能出声」不被封面/歌词挡住。 */
+    const int prio = priorityOf(req.kind);
+    int at = m_queue.size();
+    for (int i = 0; i < m_queue.size(); ++i) {
+        if (priorityOf(m_queue.at(i).kind) > prio) {
+            at = i;
+            break;
+        }
+    }
+    m_queue.insert(at, req);
     pump();
+}
+
+void MusicApi::refillTokens(qint64 nowMs)
+{
+    if (_lastRefillMs <= 0) {
+        _lastRefillMs = nowMs;
+        _tokens = qMin(_tokens, kBucketCap);
+        return;
+    }
+    const qint64 elapsed = nowMs - _lastRefillMs;
+    if (elapsed <= 0)
+        return;
+    _lastRefillMs = nowMs;
+    _tokens = qMin(kBucketCap, _tokens + double(elapsed) / 1000.0 * kRefillPerSec);
+}
+
+void MusicApi::schedulePump(qint64 delayMs)
+{
+    const int ms = int(qBound<qint64>(qint64(20), delayMs, qint64(5000)));
+    // 已有更早的定时，就不要用更晚的把它顶掉
+    if (m_pumpTimer.isActive() && m_pumpTimer.remainingTime() >= 0
+        && m_pumpTimer.remainingTime() <= ms)
+        return;
+    m_pumpTimer.start(ms);
 }
 
 void MusicApi::pump()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_cooldownUntil > now) {
-        if (!m_pumpTimer.isActive())
-            m_pumpTimer.start(int(qMin<qint64>(m_cooldownUntil - now, 5000)));
+        schedulePump(m_cooldownUntil - now);
         return;
     }
 
+    refillTokens(now);
+
     while (m_active < kConcurrency && !m_queue.isEmpty()) {
-        const Request req = m_queue.takeFirst();
+        /* 找出第一个不处于熔断窗口的请求；同类型被熔断时整队等它恢复，
+         * 期间不会因为「急着发」而把配额耗在必然失败的请求上。 */
+        int pick = -1;
+        qint64 waitUntil = 0;
+        for (int i = 0; i < m_queue.size(); ++i) {
+            const qint64 bu = breakUntil(m_queue.at(i).kind);
+            if (bu <= now) {
+                pick = i;
+                break;
+            }
+            if (waitUntil == 0 || bu < waitUntil)
+                waitUntil = bu;
+        }
+        if (pick < 0) {
+            schedulePump(waitUntil - now + 20);
+            return;
+        }
+        if (_tokens < 1.0) {
+            schedulePump(qint64((1.0 - _tokens) / kRefillPerSec * 1000.0) + 20);
+            return;
+        }
+
+        const Request req = m_queue.takeAt(pick);
+        _tokens -= 1.0;
         QNetworkRequest nr(req.url);
         nr.setHeader(QNetworkRequest::UserAgentHeader,
                      QStringLiteral("SolaraQt/1.0 (Qt; Android)"));
@@ -191,6 +330,7 @@ void MusicApi::pump()
         reply->setProperty("attempt", req.attempt);
         reply->setProperty("nocache", req.nocache);
         reply->setProperty("url", req.url.toString());
+        reply->setProperty("startedAt", now);
         ++m_active;
     }
 }
@@ -212,26 +352,68 @@ void MusicApi::handleReply(QNetworkReply *reply)
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
     const bool httpOk = (status >= 200 && status < 300);
-    const bool retryable = (status == 429 || status == 1015 || status >= 500
+    const bool rateLimited = (status == 429 || status == 1015 || status == 503);
+    const bool originDown = isOriginDownStatus(status);
+    const bool serverErr = (status >= 500);
+    const bool retryable = (rateLimited || serverErr
                             || reply->error() == QNetworkReply::TimeoutError
                             || reply->error() == QNetworkReply::TemporaryNetworkFailureError
                             || reply->error() == QNetworkReply::NetworkSessionFailedError);
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+
+    /* 上游给出的 Retry-After（秒）：有就严格照做，这是最不容易再撞限流的做法 */
+    int retryAfterSec = 0;
+    if (!httpOk) {
+        const QByteArray ra = reply->rawHeader("Retry-After").trimmed();
+        if (!ra.isEmpty()) {
+            bool ok = false;
+            const int v = ra.toInt(&ok);
+            if (ok && v > 0)
+                retryAfterSec = qMin<int>(v, int(kMaxCooldown / 1000));
+        }
+    }
 
     if (!httpOk || reply->error() != QNetworkReply::NoError) {
-        /* 429 / 1015 / 5xx 视为上游整体不可用：记一个短窗口，期间新请求快速失败，避免把配额耗尽在必然失败的请求上 */
-        if (status == 429 || status == 1015 || status >= 500) {
-            const qint64 until = QDateTime::currentMSecsSinceEpoch() + 15000;
-            if (until > m_upstreamDownUntil)
-                m_upstreamDownUntil = until;
+        if (rateLimited || serverErr) {
+            /* 冷却时长：优先 Retry-After，其次按错误性质分档退避
+             *   - 429 / 1015：打太快了，8s 起；
+             *   - 521/522/523/524/502/504：回源失败，源站要恢复需要时间，10s 起；
+             *   - 503/5xx：源站过载，6s 起。 */
+            const qint64 base = (status == 429 || status == 1015) ? 8000
+                                : originDown ? 10000
+                                : serverErr  ? 6000
+                                             : 4000;
+            const qint64 wait = retryAfterSec > 0
+                                    ? qint64(retryAfterSec) * 1000
+                                    : backoffMs(attempt, base);
+            /* 只有「全局限流」（429 / 1015，按 IP 或全站计）才冻结整个出口；
+             * 521/503 这类是某个接口/源站路由的问题，实测同一时刻 url、lyric 仍可能 200，
+             * 所以只熔断出事的那一类接口，绝不能让一首歌的直链被榜单故障连坐。 */
+            if (status == 429 || status == 1015) {
+                const qint64 until = nowMs + wait;
+                if (until > m_cooldownUntil)
+                    m_cooldownUntil = until;
+            }
+            /* 按接口类型熔断：连续失败越多，熔断越久（最多 5 分钟） */
+            const int streak = _failStreak.value(kind, 0) + 1;
+            _failStreak.insert(kind, streak);
+            /* 熔断时长：源站宕机类最多 60 秒（给恢复留出探测机会），限流类最多 120 秒，
+             * 连续失败越多越久，封顶 5 分钟。 */
+            qint64 breakFor = qMin<qint64>(wait, originDown ? 60LL * 1000 : kMaxCooldown);
+            if (streak >= kStreakToLongBreak)
+                breakFor = qMin<qint64>(breakFor * streak, 5LL * 60 * 1000);
+            const qint64 breakUntilMs = nowMs + breakFor;
+            if (breakUntilMs > breakUntil(kind))
+                _breakUntil.insert(kind, breakUntilMs);
+            qWarning() << "[MusicApi]" << kind << "limited/5xx, HTTP" << status
+                       << "retryAfter" << retryAfterSec << "cooldown" << wait
+                       << "ms streak" << streak;
         }
-        // 被限流：全局限流冷却，期间不再发新请求
-        if (status == 429 || status == 1015 || status == 503) {
-            const qint64 wait = 2500LL * (attempt + 1);
-            const qint64 until = QDateTime::currentMSecsSinceEpoch() + wait;
-            if (until > m_cooldownUntil)
-                m_cooldownUntil = until;
-        }
-        if (retryable && attempt < 2) {
+
+        /* 就地重试：只在冷却不超过 8 秒时做，久了交给上层（播放器有 8~15 秒自动重试并会给用户提示），
+         * 否则用户会一直卡在 loading 上。 */
+        if (retryable && attempt + 1 < kMaxAttempts
+            && (!rateLimited && !serverErr ? true : (m_cooldownUntil - nowMs) <= 8000)) {
             Request again;
             again.url = url;
             again.kind = kind;
@@ -239,11 +421,25 @@ void MusicApi::handleReply(QNetworkReply *reply)
             again.cacheKey = cacheKey;
             again.attempt = attempt + 1;
             again.nocache = nocache;
-            QTimer::singleShot(700 * (attempt + 1), this, [this, again]() { enqueue(again); });
+            // 重新入队即可，泵会按冷却/熔断/令牌自然推迟，避免「定时器再叠一层等待」
+            enqueue(again);
             pump();
             return;
         }
-        const QString reason = reply->errorString();
+
+        QString reason;
+        if (rateLimited || serverErr) {
+            const QString code = status > 0 ? QString::number(status) : reply->errorString();
+            /* 前缀统一带「上游暂时不可用」，上层（PlayerController）据此走延迟自动重试 */
+            if (originDown)
+                reason = QStringLiteral("上游暂时不可用（源站宕机 HTTP %1），稍后自动重试").arg(code);
+            else if (status == 429 || status == 1015)
+                reason = QStringLiteral("上游暂时不可用（请求过多 HTTP %1），稍后自动重试").arg(code);
+            else
+                reason = QStringLiteral("上游暂时不可用（HTTP %1），稍后自动重试").arg(code);
+        } else {
+            reason = reply->errorString();
+        }
         qWarning() << "[MusicApi]" << kind << "failed, HTTP" << status << reason
                    << "retryable" << retryable << "attempt" << attempt;
         // 失败也落负缓存，避免短时间内反复回源（仅非限流失败）
@@ -275,6 +471,10 @@ void MusicApi::handleReply(QNetworkReply *reply)
         pump();
         return;
     }
+
+    /* 成功：清掉该接口类型的失败连击与熔断，恢复常规优先级调度 */
+    _failStreak.remove(kind);
+    _breakUntil.remove(kind);
 
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
@@ -494,9 +694,10 @@ void MusicApi::requestUrl(const QString &id, const QString &source, const QStrin
 {
     const QString key = QStringLiteral("%1|%2|%3").arg(source, id, quality);
     const QString cacheKey = QStringLiteral("url|") + key;
-    /* 上游刚被限流 / 5xx：不再发必然失败的请求，直接把可重试的状态回给播放器 */
-    if (QDateTime::currentMSecsSinceEpoch() < m_upstreamDownUntil) {
-        emit urlFailed(key, QStringLiteral("上游暂时不可用（限流或 5xx），稍后自动重试"));
+    /* 直链接口自己正处于熔断窗口（被限流 / 源站宕机）：不再发必然失败的请求，
+     * 直接把可重试状态回给播放器，由它延迟重试。 */
+    if (breakUntil(QStringLiteral("url")) > QDateTime::currentMSecsSinceEpoch()) {
+        emit urlFailed(key, QStringLiteral("上游暂时不可用（直链接口熔断中），稍后自动重试"));
         return;
     }
     if (!nocache) {
@@ -563,8 +764,8 @@ QString MusicApi::cachedUrlFor(const QString &source, const QString &id, bool al
 void MusicApi::requestLyric(const QString &id, const QString &source)
 {
     const QString cacheKey = QStringLiteral("lyric|%1|%2").arg(source, id);
-    /* 上游不可用期间不再发歌词请求，直接给空结果（歌词接口同样吃配额） */
-    if (QDateTime::currentMSecsSinceEpoch() < m_upstreamDownUntil) {
+    /* 歌词接口自己处于熔断窗口时直接给空结果（歌词接口同样吃配额） */
+    if (breakUntil(QStringLiteral("lyric")) > QDateTime::currentMSecsSinceEpoch()) {
         emit lyricResolved(id, QString());
         return;
     }
@@ -583,7 +784,7 @@ void MusicApi::requestCover(const QString &picId, const QString &source, int siz
 {
     if (picId.isEmpty())
         return;
-    if (QDateTime::currentMSecsSinceEpoch() < m_upstreamDownUntil) {
+    if (breakUntil(QStringLiteral("pic")) > QDateTime::currentMSecsSinceEpoch()) {
         emit coverResolved(picId, QString());
         return;
     }
