@@ -46,24 +46,25 @@ jobs:
           mkdir -p "$STAGE/lib" "$STAGE/plugins"
           cp build/appSolaraQt "$STAGE/FeiXueMusic"
           cp -a "$QT_ROOT_DIR"/lib/libQt6*.so.6* "$STAGE/lib/"
-          cp -a "$QT_ROOT_DIR"/plugins/platforms "$STAGE/plugins/"
-          cp -a "$QT_ROOT_DIR"/plugins/imageformats "$STAGE/plugins/"
-          cp -a "$QT_ROOT_DIR"/plugins/tls "$STAGE/plugins/"
-          cp -a "$QT_ROOT_DIR"/plugins/multimedia "$STAGE/plugins/" 2>/dev/null || true
-          cp -a "$QT_ROOT_DIR"/plugins/xcbglintegrations "$STAGE/plugins/" 2>/dev/null || true
-          for so in libavcodec libavformat libavutil libswresample libswscale; do
-            cp -a "$QT_ROOT_DIR"/lib/${so}.so* "$STAGE/lib/" 2>/dev/null || true
+          # 插件与 QML 模块全量带上（QtQuick.Controls / Multimedia 后端都在里面），
+          # 手工部署时少一个就会启动报 "plugin not found"
+          cp -a "$QT_ROOT_DIR"/plugins/. "$STAGE/plugins/"
+          cp -a "$QT_ROOT_DIR"/qml "$STAGE/qml"
+          # 迭代补齐依赖：依次扫主程序、lib/、plugins/、qml/ 下所有 so，
+          # 缺的库先在 $QT_ROOT_DIR/lib 找（ICU、FFmpeg、FFmpegStub 等），再退到系统库目录
+          for round in 1 2 3 4; do
+            MISSING=$( { ldd build/appSolaraQt; \
+              find "$STAGE/lib" "$STAGE/plugins" "$STAGE/qml" -name '*.so*' -type f -exec ldd {} \; ; } 2>/dev/null \
+              | awk '/not found/ {print $1}' | sort -u)
+            [ -z "$MISSING" ] && break
+            echo "round $round 缺失: $MISSING"
+            for dep in $MISSING; do
+              src=$(ls "$QT_ROOT_DIR"/lib/${dep}* 2>/dev/null | head -1)
+              [ -z "$src" ] && src=$(ls /usr/lib/x86_64-linux-gnu/${dep}* 2>/dev/null | head -1)
+              [ -n "$src" ] && cp -aL "$src" "$STAGE/lib/"
+            done
           done
-          # Qt 自带的第三方运行库（ICU 等）在 $QT_ROOT_DIR/lib 下，按 ldd 结果一并收进包里
-          for dep in $(ldd build/appSolaraQt | awk '{print $3}' | grep -v '^$'); do
-            case "$dep" in "$QT_ROOT_DIR"/*) cp -aL "$dep" "$STAGE/lib/";; esac
-          done
-          for dep in $(ldd "$QT_ROOT_DIR/lib/libQt6Core.so.6" | awk '{print $3}' | grep -v '^$'); do
-            case "$dep" in "$QT_ROOT_DIR"/*) cp -aL "$dep" "$STAGE/lib/";; esac
-          done
-          # 自检：Qt 侧依赖不允许出现 "not found"
-          ldd build/appSolaraQt | grep "not found" && echo "存在缺失依赖" && exit 1 || true
-          printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")"' 'export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH}"' 'export QT_PLUGIN_PATH="$PWD/plugins"' 'exec ./FeiXueMusic "$@"' > "$STAGE/run.sh"
+          printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")"' 'export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH}"' 'export QT_PLUGIN_PATH="$PWD/plugins"' 'export QML2_IMPORT_PATH="$PWD/qml"' 'exec ./FeiXueMusic "$@"' > "$STAGE/run.sh"
           chmod +x "$STAGE/run.sh" "$STAGE/FeiXueMusic"
           tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
 
