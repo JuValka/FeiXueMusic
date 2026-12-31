@@ -15,8 +15,8 @@
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
 | Android | `飞雪音乐-1.7.2-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
-| Windows | `飞雪音乐-1.7.2-win64.zip` | 解压后双击 `飞雪音乐.exe`，已带齐 Qt 运行库 |
-| Linux | `飞雪音乐-1.7.2-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Windows | `飞雪音乐-1.7.2-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.7.2-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
@@ -182,8 +182,8 @@ cmake --build build-desktop -j 8
 
 # 打包：拷 exe 到干净目录后补齐 Qt 运行库
 mkdir dist\windows\飞雪音乐
-copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\飞雪音乐.exe
-& "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\飞雪音乐.exe
+copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\FeiXueMusic.exe
+& "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\FeiXueMusic.exe
 Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.2-win64.zip -Force
 ```
 
