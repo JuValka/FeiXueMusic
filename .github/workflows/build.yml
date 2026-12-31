@@ -54,9 +54,14 @@ jobs:
           for so in libavcodec libavformat libavutil libswresample libswscale; do
             cp -a "$QT_ROOT_DIR"/lib/${so}.so* "$STAGE/lib/" 2>/dev/null || true
           done
-          # Qt6Core 依赖系统 ICU，版本号跨发行版不稳（22.04=70 / 24.04=74），随包带一份
-          cp -a /usr/lib/x86_64-linux-gnu/libicu*.so.* "$STAGE/lib/" 2>/dev/null || true
-          # 自检：除可选组件外不允许出现 "not found"
+          # Qt 自带的第三方运行库（ICU 等）在 $QT_ROOT_DIR/lib 下，按 ldd 结果一并收进包里
+          for dep in $(ldd build/appSolaraQt | awk '{print $3}' | grep -v '^$'); do
+            case "$dep" in "$QT_ROOT_DIR"/*) cp -a "$dep" "$STAGE/lib/";; esac
+          done
+          for dep in $(ldd "$QT_ROOT_DIR/lib/libQt6Core.so.6" | awk '{print $3}' | grep -v '^$'); do
+            case "$dep" in "$QT_ROOT_DIR"/*) cp -a "$dep" "$STAGE/lib/";; esac
+          done
+          # 自检：Qt 侧依赖不允许出现 "not found"
           ldd build/appSolaraQt | grep "not found" && echo "存在缺失依赖" && exit 1 || true
           printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")"' 'export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH}"' 'export QT_PLUGIN_PATH="$PWD/plugins"' 'exec ./FeiXueMusic "$@"' > "$STAGE/run.sh"
           chmod +x "$STAGE/run.sh" "$STAGE/FeiXueMusic"
