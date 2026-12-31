@@ -50,20 +50,29 @@ jobs:
           # 手工部署时少一个就会启动报 "plugin not found"
           cp -a "$QT_ROOT_DIR"/plugins/. "$STAGE/plugins/"
           cp -a "$QT_ROOT_DIR"/qml "$STAGE/qml"
-          # 迭代补齐依赖：依次扫主程序、lib/、plugins/、qml/ 下所有 so，
-          # 缺的库先在 $QT_ROOT_DIR/lib 找（ICU、FFmpeg、FFmpegStub 等），再退到系统库目录
-          for round in 1 2 3 4; do
-            MISSING=$( { ldd build/appSolaraQt; \
-              find "$STAGE/lib" "$STAGE/plugins" "$STAGE/qml" -name '*.so*' -type f -exec ldd {} \; ; } 2>/dev/null \
-              | awk '/not found/ {print $1}' | sort -u)
-            [ -z "$MISSING" ] && break
-            echo "round $round 缺失: $MISSING"
+          # 依赖补齐（循环 3 轮直到稳定）：
+          # 一次 ldd 扫完主程序 + lib/ + plugins/ + qml/ 下所有 so，然后
+          # 1) 把「解析到 Qt 目录里的依赖」全拷进来（ICU / FFmpeg / FFmpegStub 等）；
+          # 2) 处理仍 not found 的库（Qt lib 优先，其次系统库，例如 libxcb-cursor）。
+          for round in 1 2 3; do
+            OUT=$( { ldd build/appSolaraQt 2>/dev/null
+                     find "$STAGE/lib" "$STAGE/plugins" "$STAGE/qml" -name '*.so*' -type f -print0 \
+                       | xargs -0 -n 40 ldd 2>/dev/null ; } || true )
+            RESOLVED=$(echo "$OUT" | grep -oE '=> /[^ ]+' | sed 's/=> //' | sort -u | grep "^$QT_ROOT_DIR" || true)
+            for p in $RESOLVED; do
+              b=$(basename "$p")
+              [ -e "$STAGE/lib/$b" ] || cp -aL "$p" "$STAGE/lib/"
+            done
+            MISSING=$(echo "$OUT" | awk '/not found/ {print $1}' | sort -u)
+            if [ -z "$MISSING" ]; then echo "依赖已齐 (round $round)"; break; fi
+            echo "round $round 仍缺: $MISSING"
             for dep in $MISSING; do
               src=$(ls "$QT_ROOT_DIR"/lib/${dep}* 2>/dev/null | head -1)
               [ -z "$src" ] && src=$(ls /usr/lib/x86_64-linux-gnu/${dep}* 2>/dev/null | head -1)
               [ -n "$src" ] && cp -aL "$src" "$STAGE/lib/"
             done
           done
+          du -sh "$STAGE"; ls "$STAGE/lib" | wc -l
           printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")"' 'export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH}"' 'export QT_PLUGIN_PATH="$PWD/plugins"' 'export QML2_IMPORT_PATH="$PWD/qml"' 'exec ./FeiXueMusic "$@"' > "$STAGE/run.sh"
           chmod +x "$STAGE/run.sh" "$STAGE/FeiXueMusic"
           tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
