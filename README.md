@@ -14,14 +14,15 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `飞雪音乐-1.7.2-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 自签名，30.4 MB |
+| Android | `FeiXueMusic-1.7.2-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
 | Windows | `飞雪音乐-1.7.2-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
 | Linux | `FeiXueMusic-1.7.2-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
 - Android 侧 CI 用 **Qt 6.7.3**（Qt 6.8.3 的 Android 包只在 Qt 在线安装器提供，公开镜像取不到），桌面端仍是 6.8.3
-- 想让它自动签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 即可，产物会变成 `FeiXueMusic-<版本>-arm64-v8a.apk`（必须与你已发布版本的密钥库一致，否则只能卸载重装）
+- Android 产物由 CI 用**仓库固定的发布证书**签名（Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`），产物名 `FeiXueMusic-<版本>-arm64-v8a.apk`
+- 发布证书 SHA-256 指纹：`71:6E:4E:60:B7:0F:1A:33:B3:76:11:3E:9A:18:F9:D9:8B:02:10:E0:19:39:DE:71:D2:9C:B9:94:07:17:56:CE`（DN `CN=JuValka, OU=FeiXueMusic, O=JuValka, C=CN`，RSA 4096，有效期至 2057 年）。私钥不入库，只以 Secrets 形式存在；如需本地出包用同一密钥库，否则签名不一致会导致覆盖安装失败
 
 ---
 
@@ -165,13 +166,15 @@ cmake --build build-android-arm64 -j 8 --target apk
 
 产物：`build-android-arm64/android-build/build/outputs/apk/release/android-build-release-unsigned.apk`（Release 会输出未签名包）。
 
-签名出包（密钥库自备，勿入库）：
+签名出包（用发布证书，密钥库不入库；证书指纹见「快速开始」一节）：
 
 ```powershell
 $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
-& "$bt\apksigner.bat" sign --ks <你的.jks> --ks-key-alias <别名> --ks-pass pass:<密码> --key-pass pass:<密码> `
-  --v1-signing-enabled true --v2-signing-enabled true --out 飞雪音乐-1.7.2-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
+  --out FeiXueMusic-1.7.2-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.7.2-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -204,7 +207,7 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.2-win64
 ## 十三、已知限制
 
 - 部分 VIP / 版权歌曲 `types=url` 返回空串，界面提示"无可用直链"，需换音源或换歌；个别歌曲上游无歌词
-- Android 包为 **Release 编译 + 项目自签名**（签名 DN `CN=JuValka`）；从本仓库下载更新时请保持同一密钥库，否则需先卸载旧版
+- Android 包为 **Release 编译 + 固定发布证书签名**（DN `CN=JuValka`）；1.7.0 / 1.7.1 用的是另一把旧密钥，升级到 1.7.2 需先卸载旧版，之后各版本可正常覆盖安装
 - 云同步是通用 JSON 端点协议，不含厂商 SDK
 - 上游为第三方公共服务，稳定性与限流不受本应用控制
 

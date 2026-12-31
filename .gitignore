@@ -30,3 +30,9 @@ docs/screenshots/*.png
 !docs/screenshots/r1_splash.png
 !docs/screenshots/r2_home.png
 .commitmsg.txt
+
+# 签名材料不入库
+*.jks
+*.keystore
+*.p12
+pass.txt
