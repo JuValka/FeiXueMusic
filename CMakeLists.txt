@@ -9,7 +9,10 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Multimedia)
 
 qt_standard_project_setup(REQUIRES 6.5)
-qt_policy(SET QTP0004 NEW)
+# QTP0004 是 Qt 6.8 才引入的策略；低版本（如 CI 里的 6.7.3 Android 包）不认，按版本守卫
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
+    qt_policy(SET QTP0004 NEW)
+endif()
 
 qt_add_executable(appSolaraQt
     src/main.cpp
