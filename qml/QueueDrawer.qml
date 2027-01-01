@@ -11,6 +11,9 @@ Drawer {
     height: parent ? parent.height * 0.66 : 520
     modal: true
     padding: 0
+    /* 关掉 Drawer 自己的手势：底部抽屉的边缘拖拽会和列表滑动抢触摸，
+     * 表现为「划一下只动一点点」。关闭后用列表自身的滑动 + 右上角关闭按钮 */
+    interactive: false
 
     background: Rectangle {
         y: -28
@@ -103,7 +106,12 @@ Drawer {
             /* 纵向单轴拖拽 + 到位即停，滑动更跟手 */
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
-            pressDelay: 0
+            /* pressDelay 给 70ms：手指先“划”先被识别成滚动，而不是先被行内 MouseArea 吃掉 */
+            pressDelay: 70
+            flickDeceleration: 900
+            maximumFlickVelocity: 3200
+            reuseItems: true
+            cacheBuffer: 800
 
             delegate: SongRow {
                 width: queueList.width

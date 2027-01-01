@@ -140,7 +140,9 @@ ApplicationWindow {
             source: bgCover
             visible: AppSettings.blurBackground && bgCover.status === Image.Ready && Player.coverUrl !== ""
             blurEnabled: true
-            blurMax: 96
+            /* 96 的全屏模糊在安卓上等于每帧重算一个超大核，滑动直接掉帧；
+             * 36 + 下方的白色雾层视觉几乎无差，但帧率稳定得多 */
+            blurMax: 36
             blur: 1.0
             saturation: -0.10
             brightness: 0.06

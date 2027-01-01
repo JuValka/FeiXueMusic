@@ -105,8 +105,16 @@ Item {
         /* 纵向单轴拖拽：横向拖动以前会被 ScrollView 内部 Flickable 抢走，手感发涩 */
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
+        /* 触摸手感：默认 flickDeceleration=1500 在内容多时像“拖重物”，
+         * 降低到 900 让惯性更长更跟手，同时抬高最大速度上限避免快速拨动失效 */
+        flickDeceleration: 900
+        maximumFlickVelocity: 3200
+        pixelAligned: true
         clip: true
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+            interactive: false
+        }
 
         ColumnLayout {
             id: settingsCol

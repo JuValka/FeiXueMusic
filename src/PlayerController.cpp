@@ -270,7 +270,7 @@ PlayerController::PlayerController(MusicApi *api, LibraryStore *library, QObject
                 break;
             }
         }
-        _altSource = pick.value(QStringLiteral("source"), QStringLiteral("kuwo")).toString();
+        _altSource = pick.value(QStringLiteral("source"), QStringLiteral("joox")).toString();
         _altUrlId = pick.value(QStringLiteral("url_id")).toString().isEmpty()
                         ? pick.value(QStringLiteral("id")).toString()
                         : pick.value(QStringLiteral("url_id")).toString();
@@ -513,8 +513,23 @@ void PlayerController::warmUp(const QVariantMap &song)
                            : song.value(QStringLiteral("url_id")).toString();
     if (id.isEmpty())
         return;
+    /* 预取和真正播放用同一个音质（否则降级后缓存 key 对不上，白预取一次） */
+    const QString q = _attemptQuality.isEmpty() ? m_quality : _attemptQuality;
     /* 已缓存则 MusicApi 直接从缓存返回，不产生请求 */
-    m_api->requestUrl(id, source, m_quality, false);
+    m_api->requestUrl(id, source, q, false);
+
+    /* 顺带把歌词和封面也预取：切歌时歌词立刻有、不再“歌先响、词后到” */
+    const QString lyricId = song.value(QStringLiteral("lyric_id")).toString().isEmpty()
+                                ? song.value(QStringLiteral("id")).toString()
+                                : song.value(QStringLiteral("lyric_id")).toString();
+    if (!lyricId.isEmpty())
+        m_api->requestLyric(lyricId, source);
+    const QString pic = song.value(QStringLiteral("pic")).toString();
+    if (!pic.startsWith(QStringLiteral("http"))) {
+        const QString picId = song.value(QStringLiteral("pic_id")).toString();
+        if (!picId.isEmpty())
+            m_api->requestCover(picId, source, 500);
+    }
 }
 
 void PlayerController::toggle()
@@ -683,7 +698,9 @@ void PlayerController::requestAltSource()
         return;
     }
     const QString cur = m_currentSong.value(QStringLiteral("source"), QStringLiteral("netease")).toString();
-    const QString alt = (cur == QLatin1String("kuwo")) ? QStringLiteral("netease") : QStringLiteral("kuwo");
+    /* 上游（2027-01 实测）只认 netease / joox；kuwo、tencent、tidal 会返回
+     * 400 "Value of `source` is not supported"，以前换源必然失败就是踩了这个 */
+    const QString alt = (cur == QLatin1String("netease")) ? QStringLiteral("joox") : QStringLiteral("netease");
     _altQuery = artist.isEmpty() ? name : QStringLiteral("%1 %2").arg(name, artist);
     emit toast(QStringLiteral("尝试换到 %1 音源…").arg(alt));
     m_api->searchAlt(_altQuery, alt, 8);
