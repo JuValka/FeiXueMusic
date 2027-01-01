@@ -8,7 +8,7 @@
 #include <QJniObject>
 #include <QJniEnvironment>
 #include <QCoreApplication>
-#include <QNativeInterface>
+#include <QtCore/qnativeinterface.h>
 #include <jni.h>
 
 static MediaSession *g_media = nullptr;
