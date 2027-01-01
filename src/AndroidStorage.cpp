@@ -2,7 +2,8 @@
 
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
-#include <QtCore/qnativeinterface.h>
+#include <QCoreApplication>
+#include <QtCore/qcoreapplication_platform.h>
 #endif
 
 bool AndroidStorage::isTreeDir(const QString &dir)
