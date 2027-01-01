@@ -190,6 +190,18 @@ void SystemBar::pushToAndroid(const QColor &status, const QColor &nav, bool ligh
 #endif
 }
 
+namespace { bool g_uiReady = false; }
+
+bool SystemBar::uiReady()
+{
+    return g_uiReady;
+}
+
+void SystemBar::markUiReady()
+{
+    g_uiReady = true;
+}
+
 void SystemBar::dismissNativeSplash()
 {
 #ifdef Q_OS_ANDROID

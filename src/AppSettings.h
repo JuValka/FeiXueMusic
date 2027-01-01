@@ -19,6 +19,8 @@ class AppSettings : public QObject
     Q_PROPERTY(qreal glassOpacity READ glassOpacity WRITE setGlassOpacity NOTIFY glassOpacityChanged)
     /** 背景是否使用封面模糊 */
     Q_PROPERTY(bool blurBackground READ blurBackground WRITE setBlurBackground NOTIFY blurBackgroundChanged)
+    /** 榜单/歌单每页条数（20 / 30 / 50） */
+    Q_PROPERTY(int chartLimit READ chartLimit WRITE setChartLimit NOTIFY chartLimitChanged)
     /** 下载目录，空表示使用默认（App 私有音乐目录） */
     Q_PROPERTY(QString downloadDir READ downloadDir WRITE setDownloadDir NOTIFY downloadDirChanged)
     /** 默认下载音质：follow(跟随播放) / 128 / 192 / 320 / 999 */
@@ -44,6 +46,9 @@ public:
     QString searchSource() const { return m_searchSource; }
     QString apiBase() const { return m_apiBase; }
     qreal glassOpacity() const { return m_glassOpacity; }
+    int chartLimit() const { return m_chartLimit; }
+    void setChartLimit(int v);
+
     bool blurBackground() const { return m_blurBackground; }
     QString downloadDir() const { return m_downloadDir; }
     QString downloadQuality() const { return m_downloadQuality; }
@@ -80,6 +85,7 @@ signals:
     void apiBaseChanged();
     void glassOpacityChanged();
     void blurBackgroundChanged();
+    void chartLimitChanged();
     void downloadDirChanged();
     void downloadQualityChanged();
     void webdavSyncMusicChanged();
@@ -101,6 +107,7 @@ private:
     QString m_apiBase;
     qreal m_glassOpacity = 0.72;
     bool m_blurBackground = true;
+    int m_chartLimit = 20;
     QString m_downloadDir;
     QString m_downloadQuality = QStringLiteral("follow");
     bool m_webdavSyncMusic = false;

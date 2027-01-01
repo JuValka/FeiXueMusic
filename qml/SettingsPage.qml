@@ -227,6 +227,49 @@ Item {
                             }
                         }
                     }
+
+                    /* 首页榜单条数：20 / 30 / 50 */
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Column {
+                            spacing: 2
+                            Text { text: "榜单条数"; color: Theme.text; font.pixelSize: 13 }
+                            Text { text: "首页三个榜单每次取多少首"; color: Theme.faint; font.pixelSize: 10 }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [20, 30, 50]
+                                Rectangle {
+                                    width: 42
+                                    height: 26
+                                    radius: 13
+                                    color: AppSettings.chartLimit === modelData
+                                           ? Theme.accent
+                                           : Qt.rgba(0.42, 0.52, 0.68, 0.12)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData
+                                        color: AppSettings.chartLimit === modelData ? "#FFFFFF" : Theme.sub
+                                        font.pixelSize: 11
+                                        font.bold: AppSettings.chartLimit === modelData
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (AppSettings.chartLimit !== modelData) {
+                                                AppSettings.chartLimit = modelData;
+                                                MusicApi.loadPlaylist("3778678", modelData);
+                                                MusicApi.loadPlaylist("19723756", modelData);
+                                                MusicApi.loadPlaylist("3779629", modelData);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

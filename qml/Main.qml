@@ -19,6 +19,20 @@ ApplicationWindow {
     property bool settingsOpen: false
     /* 上一次在根页面按返回的时间（毫秒），用于「再按一次返回桌面」 */
     property double lastBackMs: 0
+    /* 正在退出：内容淡出后再真正 quit */
+    property bool quitting: false
+    Timer {
+        id: quitTimer
+        interval: 170
+        onTriggered: Qt.quit()
+    }
+
+    /* 通知原生层「界面已就绪」：Android 启动页要等这个信号才撤，避免撤早了露白底 */
+    Timer {
+        id: uiReadyTimer
+        interval: 260
+        onTriggered: SystemBar.markUiReady()
+    }
 
     /* 播放页进入 / 退出进度：驱动淡入 + 上移 + 轻微缩放 */
     property real playProg: root.page === 1 ? 1 : 0
@@ -52,6 +66,20 @@ ApplicationWindow {
     Component.onCompleted: {
         SystemBar.enableEdgeToEdge()
         refreshSystemBars()
+        uiReadyTimer.start()
+    }
+
+    /* 接口失败要让人看见：以前只写日志，页面就是“一直加载中” */
+    Connections {
+        target: MusicApi
+        function onFailed(message) {
+            if (root.quitting)
+                return;
+            var t = String(message || "")
+            if (t.length > 42)
+                t = t.substring(0, 42) + "…"
+            root.showToast(t === "" ? "接口请求失败" : t)
+        }
     }
 
     function showToast(msg) {
@@ -106,7 +134,9 @@ ApplicationWindow {
         var now = Date.now();
         if (now - root.lastBackMs < 2000) {
             root.lastBackMs = 0;
-            Qt.quit();
+            /* 先把内容淡掉再退出：直接 quit() 会在 surface 消失前露出一帧白底 */
+            root.quitting = true;
+            quitTimer.restart();
             return true;
         }
         root.lastBackMs = now;
@@ -182,6 +212,8 @@ ApplicationWindow {
     Item {
         id: content
         anchors.fill: parent
+        opacity: root.quitting ? 0 : 1
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
         /* 首页 */
         HomePage {
@@ -265,18 +297,9 @@ ApplicationWindow {
         }
     }
 
-    /* ---------------- 返回键 / 音量键事件入口 ---------------- */
-    Item {
-        anchors.fill: parent
-        z: 900
-        focus: true
-        Keys.onReleased: function (event) {
-            if (event.key === Qt.Key_Back) {
-                if (root.handleBack())
-                    event.accepted = true;
-            }
-        }
-    }
+    /* 返回键统一由 C++ 的 BackKeyFilter 处理（KeyPress 一次），
+     * 这里不能再挂 Keys.onReleased：否则一次按键会被处理两次，
+     * 表现为“从子页返回主页时也弹出‘再按一次返回桌面’”。 */
 
     /* ---------------- 设置子页（全屏覆盖，含顶栏） ---------------- */
     Popup {

@@ -50,6 +50,9 @@ AppSettings::AppSettings(QObject *parent)
         m_apiBase = kDefaultApi;
     m_glassOpacity = s.value(QStringLiteral("ui/glassOpacity"), 0.72).toReal();
     m_blurBackground = s.value(QStringLiteral("ui/blurBackground"), true).toBool();
+    m_chartLimit = s.value(QStringLiteral("ui/chartLimit"), 20).toInt();
+    if (m_chartLimit != 20 && m_chartLimit != 30 && m_chartLimit != 50)
+        m_chartLimit = 20;
     m_downloadDir = s.value(QStringLiteral("download/dir"), QString()).toString();
     m_downloadQuality = s.value(QStringLiteral("download/quality"), QStringLiteral("follow")).toString();
     m_webdavSyncMusic = s.value(QStringLiteral("sync/webdavMusic"), false).toBool();
@@ -91,6 +94,17 @@ void AppSettings::setGlassOpacity(qreal v)
     m_glassOpacity = next;
     QSettings().setValue(QStringLiteral("ui/glassOpacity"), next);
     emit glassOpacityChanged();
+}
+
+void AppSettings::setChartLimit(int v)
+{
+    if (v != 20 && v != 30 && v != 50)
+        v = 20;
+    if (v == m_chartLimit)
+        return;
+    m_chartLimit = v;
+    QSettings().setValue(QStringLiteral("ui/chartLimit"), v);
+    emit chartLimitChanged();
 }
 
 void AppSettings::setBlurBackground(bool v)

@@ -1,3 +1,4 @@
+#include <QColor>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -108,7 +109,10 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_ANDROID
     if (!engine.rootObjects().isEmpty()) {
         if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
-            /* 撤启动页的时机：至少画过 3 帧、且不早于 650ms。
+            /* QQuickWindow 的默认清屏色是白色：QML 根对象 color 生效前的那几帧会闪白，
+             * 这里直接压成主题底色，任何“空帧”露出来的都是 App 背景色而不是白。 */
+            win->setColor(QColor(QStringLiteral("#DCE6F6")));
+            /* 撤启动页的时机：QML 已报告内容就绪 + 至少画过 3 帧 + 不早于 650ms。
              * 只等 1 帧时，那帧常常是还没画出内容的空场景，撤掉启动页就会露出白底。 */
             struct SplashGate {
                 int frames = 0;
@@ -121,12 +125,12 @@ int main(int argc, char *argv[])
                     return;
                 ++gate->frames;
                 const qint64 age = QDateTime::currentMSecsSinceEpoch() - gate->startMs;
-                if (gate->frames >= 3 && age >= 650) {
+                if (gate->frames >= 3 && age >= 650 && SystemBar::uiReady()) {
                     gate->done = true;
                     SystemBar::dismissNativeSplash();
                 }
             }, Qt::QueuedConnection);
-            // 兜底：首帧异常时也不会一直卡在启动页
+            // 兜底：首帧异常时也不会一直卡在启动页（内容一直没就绪也强制撤，避免卡死）
             QTimer::singleShot(2600, []() { SystemBar::dismissNativeSplash(); });
         }
     }

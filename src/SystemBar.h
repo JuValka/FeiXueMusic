@@ -29,6 +29,10 @@ public:
     /* 关闭原生启动页（Qt 首帧画出后调用，避免 Surface 首帧黑屏） */
     static void dismissNativeSplash();
 
+    /* QML 侧内容真正绘制完成时调用：原生启动页要等这个信号 + 若干帧才撤 */
+    Q_INVOKABLE void markUiReady();
+    static bool uiReady();
+
 signals:
     void topInsetChanged();
 

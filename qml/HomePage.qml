@@ -39,7 +39,7 @@ Item {
     function openChart(id, list) {
         if (!list || list.length === 0) {
             page.Window.window.showToast("榜单还在加载，稍等一下");
-            MusicApi.loadPlaylist(id, 20);
+            MusicApi.loadPlaylist(id, AppSettings.chartLimit);
             return;
         }
         Player.setQueue(list);
@@ -47,10 +47,29 @@ Item {
         page.openPlayer();
     }
 
+    /* 电台：从已加载的榜单里随机抽一首播放（没有任何榜单时提示先去加载） */
+    function playRadio() {
+        var pool = []
+        if (page.hotList) pool = pool.concat(page.hotList)
+        if (page.soarList) pool = pool.concat(page.soarList)
+        if (page.newList) pool = pool.concat(page.newList)
+        if (pool.length === 0) {
+            page.Window.window.showToast("榜单还在加载，稍等一下");
+            page.loadAll();
+            return;
+        }
+        var idx = Math.floor(Math.random() * pool.length)
+        var song = pool[idx]
+        Player.setQueue(pool)
+        Player.playAt(idx)
+        page.openPlayer()
+        page.Window.window.showToast("电台随机：" + (song.name || "未知曲目"))
+    }
+
     function loadAll() {
-        MusicApi.loadPlaylist("3778678", 20);
-        MusicApi.loadPlaylist("19723756", 20);
-        MusicApi.loadPlaylist("3779629", 20);
+        MusicApi.loadPlaylist("3778678", AppSettings.chartLimit);
+        MusicApi.loadPlaylist("19723756", AppSettings.chartLimit);
+        MusicApi.loadPlaylist("3779629", AppSettings.chartLimit);
     }
 
     Component.onCompleted: loadAll()
@@ -241,6 +260,61 @@ Item {
                             onClicked: page.openChart(modelData.id, chartTile.list)
                         }
                     }
+                }
+            }
+
+            /* ---------------- 电台：随机一首 ---------------- */
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 64
+                radius: 18
+                color: Theme.glassCard
+                border.color: Theme.glassLine
+                border.width: 1
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 12
+
+                    Rectangle {
+                        width: 38
+                        height: 38
+                        radius: 19
+                        color: Qt.rgba(0.24, 0.43, 0.94, 0.14)
+                        Icon {
+                            anchors.centerIn: parent
+                            kind: "note"
+                            size: 17
+                            tint: Theme.accent
+                        }
+                    }
+
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text { text: "电台"; color: Theme.text; font.pixelSize: 14; font.bold: true }
+                        Text {
+                            text: "从榜单里随机挑一首，不知道听什么就点它"
+                            color: Theme.faint
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+                    }
+
+                    Text {
+                        text: "随机一首"
+                        color: Theme.accent
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: page.playRadio()
                 }
             }
 
