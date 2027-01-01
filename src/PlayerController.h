@@ -162,5 +162,7 @@ private:
     bool _downloading = false;
     /** 当前歌词是否还在请求中（切歌瞬间为 true） */
     bool _lyricPending = false;
+    /** 已经解析完成的歌词 id：同一个 id 再播放时不再发请求 */
+    QString _lyricLoadedId;
     qreal _downloadProgress = 0.0;
 };

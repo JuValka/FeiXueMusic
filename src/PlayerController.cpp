@@ -288,6 +288,7 @@ PlayerController::PlayerController(MusicApi *api, LibraryStore *library, QObject
         if (wantId != id && m_currentSong.value(QStringLiteral("id")).toString() != id)
             return;
         m_lyrics = Lyrics::parseLrc(lrc);
+        _lyricLoadedId = id;
         m_lyricIndex = -1;
         if (_lyricPending) {
             _lyricPending = false;
@@ -339,6 +340,7 @@ void PlayerController::resetForNewSong()
     m_coverUrl.clear();
     _currentUrl.clear();
     m_lyrics.clear();
+    _lyricLoadedId.clear();
     m_lyricIndex = -1;
     if (_lyricPending) {
         _lyricPending = false;
@@ -457,11 +459,17 @@ void PlayerController::startCurrent(bool nocache)
                                 ? m_currentSong.value(QStringLiteral("id")).toString()
                                 : m_currentSong.value(QStringLiteral("lyric_id")).toString();
     if (!lyricId.isEmpty()) {
-        if (!_lyricPending) {
-            _lyricPending = true;
-            emit lyricPendingChanged();
+        /* 这首歌的歌词已经解析好了（同一首反复播放/暂停恢复）：不再发请求，
+         * 也不进入 pending，避免“歌词明明在，却每次都回源” */
+        if (lyricId == _lyricLoadedId && !m_lyrics.isEmpty()) {
+            updateLyricIndex();
+        } else {
+            if (!_lyricPending) {
+                _lyricPending = true;
+                emit lyricPendingChanged();
+            }
+            m_api->requestLyric(lyricId, metaSource);
         }
-        m_api->requestLyric(lyricId, metaSource);
     }
 
     // 封面：歌曲自带 http 图片直接用，否则走 pic 接口

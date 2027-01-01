@@ -1013,6 +1013,8 @@ void MusicApi::processReply(const QString &kind, const QString &key, const QStri
         if (lrc.isEmpty())
             lrc = o.value(QStringLiteral("content")).toString();
         cacheStore(key, lrc, lrc.isEmpty() ? TTL_LYRIC_EMPTY : TTL_LYRIC);
+        if (!lrc.isEmpty())
+            cacheStore(QStringLiteral("lyric|*|%1").arg(key), lrc, TTL_LYRIC);
         emit lyricResolved(key, lrc);
     } else if (kind == QLatin1String("pic")) {
         const QString u = doc.object().value(QStringLiteral("url")).toString();
@@ -1201,7 +1203,8 @@ void MusicApi::requestLyric(const QString &id, const QString &source)
     if (breakUntil(QStringLiteral("lyric")) > QDateTime::currentMSecsSinceEpoch()) {
         /* 熔断期间宁可用旧歌词，也不要让播放页空着 */
         QVariant stale;
-        if (cacheLookup(cacheKey, &stale, true))
+        if (cacheLookup(cacheKey, &stale, true)
+            || cacheLookup(QStringLiteral("lyric|*|%1").arg(id), &stale, true))
             emit lyricResolved(id, stale.toString());
         else
             emit lyricResolved(id, QString());
@@ -1209,6 +1212,15 @@ void MusicApi::requestLyric(const QString &id, const QString &source)
     }
     QVariant hit;
     if (cacheLookup(cacheKey, &hit)) {
+        emit lyricResolved(id, hit.toString());
+        return;
+    }
+    /* 同一首歌可能因为换源/列表来源不同而落到不同的 source 前缀上：
+     * 再查一次「音源无关」的词缓存，命中就直接用，绝不再发请求。 */
+    const QString anyKey = QStringLiteral("lyric|*|%1").arg(id);
+    if (cacheLookup(anyKey, &hit)) {
+        if (cacheKey != anyKey)
+            cacheStore(cacheKey, hit, TTL_LYRIC);
         emit lyricResolved(id, hit.toString());
         return;
     }

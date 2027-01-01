@@ -192,6 +192,17 @@ void SystemBar::pushToAndroid(const QColor &status, const QColor &nav, bool ligh
 
 namespace { bool g_uiReady = false; }
 
+void SystemBar::moveToBackground()
+{
+#ifdef Q_OS_ANDROID
+    /* 只把 Task 挪到后台：不 finish Activity，Qt 事件循环与 MediaSession 前台服务继续跑，
+     * 所以音乐播放不会停。 */
+    const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    if (activity.isValid())
+        activity.callMethod<jboolean>("moveTaskToBack", "(Z)Z", jboolean(true));
+#endif
+}
+
 bool SystemBar::uiReady()
 {
     return g_uiReady;

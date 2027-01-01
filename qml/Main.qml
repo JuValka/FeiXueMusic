@@ -141,13 +141,21 @@ ApplicationWindow {
         var now = Date.now();
         if (now - root.lastBackMs < 2000) {
             root.lastBackMs = 0;
-            /* 先把内容淡掉再退出：直接 quit() 会在 surface 消失前露出一帧白底 */
+            if (Qt.platform.os === "android") {
+                /* 安卓：退到后台继续放歌，不结束进程 */
+                SystemBar.moveToBackground();
+                root.showToast("已退到后台，音乐继续播放");
+                return true;
+            }
+            /* 桌面：先把内容淡掉再退出，避免 surface 消失前露一帧白底 */
             root.quitting = true;
             quitTimer.restart();
             return true;
         }
         root.lastBackMs = now;
-        root.showToast("再按一次返回桌面");
+        root.showToast(Qt.platform.os === "android"
+                       ? "再按一次退到后台（音乐继续播放）"
+                       : "再按一次返回桌面");
         return true;
     }
 
