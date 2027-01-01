@@ -16,6 +16,7 @@
 #include "LibraryStore.h"
 #include "SyncService.h"
 #include "SystemBar.h"
+#include "BackKeyFilter.h"
 #include "AppSettings.h"
 
 int main(int argc, char *argv[])
@@ -58,12 +59,16 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     SystemBar systemBar;
+    /* 返回键在应用层统一拦截：弹层有焦点时原来的 Keys 处理器收不到事件 */
+    BackKeyFilter backKey;
+    QCoreApplication::instance()->installEventFilter(&backKey);
     engine.rootContext()->setContextProperty(QStringLiteral("AppSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("MusicApi"), &api);
     engine.rootContext()->setContextProperty(QStringLiteral("Library"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("Player"), &player);
     engine.rootContext()->setContextProperty(QStringLiteral("Sync"), &sync);
     engine.rootContext()->setContextProperty(QStringLiteral("SystemBar"), &systemBar);
+    engine.rootContext()->setContextProperty(QStringLiteral("BackKey"), &backKey);
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

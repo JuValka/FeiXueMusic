@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import Solara
 
 /** 设置子页：外观 / 音质 / 下载（含 WebDAV 音乐同步）/ 存储与同步 / 关于 */
@@ -91,16 +92,23 @@ Item {
         }
     }
 
-    ScrollView {
+    Flickable {
+        id: pageFlick
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
-        contentWidth: availableWidth
+        contentWidth: width
+        contentHeight: settingsCol.height + 24
+        /* 纵向单轴拖拽：横向拖动以前会被 ScrollView 内部 Flickable 抢走，手感发涩 */
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
         clip: true
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         ColumnLayout {
-            width: page.width - Theme.pad * 2
+            id: settingsCol
+            width: pageFlick.width - Theme.pad * 2
             x: Theme.pad
             y: 12
             spacing: 12
@@ -365,28 +373,72 @@ Item {
                         }
                     }
 
-                    Rectangle {
+                    RowLayout {
                         Layout.fillWidth: true
-                        height: 36
-                        radius: 10
-                        color: Theme.accent
-                        Text {
-                            anchors.centerIn: parent
-                            text: "保存目录"
-                            color: "#FFFFFF"
-                            font.pixelSize: 12
-                            font.bold: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 36
+                            radius: 10
+                            color: Theme.chipBg
+                            Text {
+                                anchors.centerIn: parent
+                                text: Qt.platform.os === "android" ? "系统文件夹" : "选择文件夹"
+                                color: Theme.text
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: folderDlg.open()
+                            }
                         }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                var err = AppSettings.testDownloadDir(dirField.text);
-                                if (err === "") {
-                                    AppSettings.downloadDir = dirField.text;
-                                    page.Window.window.showToast("下载目录已更新");
-                                } else {
-                                    page.Window.window.showToast("目录不可用：" + err);
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 36
+                            radius: 10
+                            color: Theme.accent
+                            Text {
+                                anchors.centerIn: parent
+                                text: "保存目录"
+                                color: "#FFFFFF"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    var err = AppSettings.testDownloadDir(dirField.text);
+                                    if (err === "") {
+                                        AppSettings.downloadDir = dirField.text;
+                                        page.Window.window.showToast("下载目录已更新");
+                                    } else {
+                                        page.Window.window.showToast("目录不可用：" + err);
+                                    }
                                 }
+                            }
+                        }
+                    }
+
+                    /* 系统「选择文件夹」对话框：桌面用原生窗口；Android 交给系统 SAF 选择器 */
+                    FolderDialog {
+                        id: folderDlg
+                        title: "选择下载目录"
+                        acceptLabel: "使用这个文件夹"
+                        rejectLabel: "取消"
+                        onAccepted: {
+                            var p = String(selectedFolder)
+                            if (p.startsWith("file://"))
+                                p = decodeURIComponent(p.substring(7))
+                            var err = AppSettings.testDownloadDir(p)
+                            if (err === "") {
+                                AppSettings.downloadDir = p
+                                dirField.text = p
+                                page.Window.window.showToast("下载目录已更新")
+                            } else {
+                                page.Window.window.showToast("目录不可用：" + err)
                             }
                         }
                     }

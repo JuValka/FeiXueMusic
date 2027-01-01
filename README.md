@@ -7,16 +7,16 @@
 | --- | --- |
 | 开发者 | JuValka |
 | 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
-| 当前版本 | 1.7.3（Android versionCode 15） |
+| 当前版本 | 1.7.4（Android versionCode 16） |
 | 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
 
 ## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.7.3-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
-| Windows | `飞雪音乐-1.7.3-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.7.3-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.7.4-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
+| Windows | `飞雪音乐-1.7.4-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.7.4-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
@@ -99,6 +99,7 @@
 
 ## 八、下载、音质与同步
 
+- 下载目录可点「选择文件夹」直接调系统目录选择器（桌面原生窗口；Android 走系统文件夹选择，选不了就退回默认目录）
 - 点下载弹出**音质选择**（跟随当前 / 128K / 192K / 320K / 无损），复用已解析直链不额外请求
 - 落盘到设置页配置的目录，Android 默认 `Android/data/com.lkii.solara/files/Music/<歌手> - <歌名>.mp3|flac`，桌面默认系统「音乐」文件夹
 - 播放音质同样为弹层单选，选择持久化到 QSettings
@@ -175,8 +176,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.7.3-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.7.3-arm64-v8a.apk
+  --out FeiXueMusic-1.7.4-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.7.4-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -192,7 +193,7 @@ cmake --build build-desktop -j 8
 mkdir dist\windows\飞雪音乐
 copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\FeiXueMusic.exe
 & "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\FeiXueMusic.exe
-Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.3-win64.zip -Force
+Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.4-win64.zip -Force
 ```
 
 桌面版窗口是竖屏比例（416×859），布局与手机一致；下载目录默认落到系统 `音乐` 文件夹。

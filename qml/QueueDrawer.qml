@@ -100,6 +100,10 @@ Drawer {
             clip: true
             spacing: 2
             model: Player.queue
+            /* 纵向单轴拖拽 + 到位即停，滑动更跟手 */
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            pressDelay: 0
 
             delegate: SongRow {
                 width: queueList.width

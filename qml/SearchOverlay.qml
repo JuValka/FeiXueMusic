@@ -14,6 +14,16 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
 
+    /* 与「主页 → 播放页」同款过渡：淡入 + 自下而上轻微位移 */
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 210; easing.type: Easing.OutCubic }
+        NumberAnimation { target: overlay.contentItem; property: "y"; from: 26; to: 0; duration: 240; easing.type: Easing.OutCubic }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
+        NumberAnimation { target: overlay.contentItem; property: "y"; from: 0; to: 14; duration: 140; easing.type: Easing.InCubic }
+    }
+
     signal songPicked()
     /* topPad：沉浸模式下避开状态栏 */
     property real topPad: 0

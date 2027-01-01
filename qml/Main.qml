@@ -233,6 +233,14 @@ ApplicationWindow {
         onPageRequested: function (p) { root.page = p; }
     }
 
+    /* 返回键：C++ 层拦截后再问 QML，弹层有焦点时也能收到 */
+    Connections {
+        target: BackKey
+        function onBackPressed() {
+            BackKey.setHandled(root.handleBack());
+        }
+    }
+
     /* ---------------- 返回键 / 音量键事件入口 ---------------- */
     Item {
         anchors.fill: parent
