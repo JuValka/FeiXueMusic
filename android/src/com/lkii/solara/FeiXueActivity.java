@@ -2,6 +2,8 @@ package com.lkii.solara;
 
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -22,6 +24,8 @@ import org.qtproject.qt.android.bindings.QtActivity;
 public class FeiXueActivity extends QtActivity {
     private static FeiXueActivity sInstance;
     private View mSplash;
+    /* 已经撤过一次启动页：Activity 重建（旋转/回前台）时不要再盖回去，否则会一直卡在启动页 */
+    private static boolean sSplashDone = false;
 
     private int dp(float v) {
         return (int) (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()) + 0.5f);
@@ -31,9 +35,29 @@ public class FeiXueActivity extends QtActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         sInstance = this;
+        if (savedInstanceState == null) {
+            // 全新启动：允许重新挂启动页（上一次进程里撤过不影响这次冷启动）
+            sSplashDone = false;
+        }
 
+        ensureSplash();
+    }
+
+    /** 挂启动页；root 视图还没就绪时稍后重试，避免“启动页没盖上、先露出空白帧” */
+    private int mSplashRetry = 0;
+
+    private void ensureSplash() {
+        if (sSplashDone || mSplash != null) {
+            return;
+        }
         ViewGroup root = findViewById(android.R.id.content);
-        if (root == null) {
+        if (root == null && mSplashRetry++ < 200) {
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    ensureSplash();
+                }
+            }, 16);
             return;
         }
 
@@ -106,6 +130,7 @@ public class FeiXueActivity extends QtActivity {
                     return;
                 }
                 act.mSplash = null;
+                sSplashDone = true;
                 v.animate().alpha(0f).setDuration(260).withEndAction(new Runnable() {
                     @Override
                     public void run() {
