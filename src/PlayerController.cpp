@@ -2,6 +2,7 @@
 #include "MusicApi.h"
 #include "LibraryStore.h"
 #include "Lyrics.h"
+#include "AndroidStorage.h"
 
 #include <QSettings>
 #include <QJsonArray>
@@ -777,7 +778,14 @@ void PlayerController::startDownload(const QString &url, const QString &quality)
         emit toast(QStringLiteral("该歌曲暂无可用直链"));
         return;
     }
-    const QString dir = downloadDir();
+    QString dir = downloadDir();
+    /* 目录是系统 SAF 选的（content://）：先下到缓存，再交给 Java 复制进目标目录 */
+    const bool treeDir = AndroidStorage::isTreeDir(dir);
+    const QString treeUri = treeDir ? dir : QString();
+    if (treeDir) {
+        dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+              + QStringLiteral("/saf_tmp");
+    }
     QDir().mkpath(dir);
     const QString ext = (quality == QLatin1String("999")) ? QStringLiteral("flac")
                                                           : QStringLiteral("mp3");
@@ -814,25 +822,43 @@ void PlayerController::startDownload(const QString &url, const QString &quality)
             emit downloadChanged();
         }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, file, path]() {
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, file, path, treeDir, treeUri]() {
         file->write(reply->readAll());
         file->close();
         file->deleteLater();
-        const bool ok = reply->error() == QNetworkReply::NoError;
+        bool ok = reply->error() == QNetworkReply::NoError;
         const QString err = reply->errorString();
         reply->deleteLater();
         _downloadReply = nullptr;
         _downloading = false;
         _downloadProgress = ok ? 1.0 : 0.0;
         emit downloadChanged();
+
+        if (ok && treeDir) {
+            const QString name = QFileInfo(path).fileName();
+            const QString mime = name.endsWith(QLatin1String(".flac"))
+                                     ? QStringLiteral("audio/flac")
+                                     : QStringLiteral("audio/mpeg");
+            const QString saved = AndroidStorage::copyToTree(treeUri, name, mime, path);
+            if (!saved.isEmpty()) {
+                QFile::remove(path);
+                emit toast(QStringLiteral("已保存到所选文件夹"));
+                emit downloadFinished(treeUri + "|" + name);
+                return;
+            }
+            ok = false;
+        }
+
         if (ok) {
             const bool onlyCloud = QSettings().value(QStringLiteral("sync/webdavOnly"), false).toBool();
             emit toast(onlyCloud ? QStringLiteral("下载完成，正在保存到 WebDAV…")
                                  : QStringLiteral("已下载到 %1").arg(path));
             emit downloadFinished(path);
+        } else {
+            emit toast(treeDir ? QStringLiteral("无法写入所选文件夹，请重选下载目录")
+                               : QStringLiteral("下载失败:%1").arg(err));
         }
-        else
-            emit toast(QStringLiteral("下载失败:%1").arg(err));
     });
 }
 

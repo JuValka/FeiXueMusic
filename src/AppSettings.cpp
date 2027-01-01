@@ -154,6 +154,10 @@ QString AppSettings::effectiveDownloadDir() const
 
 QString AppSettings::testDownloadDir(const QString &dir) const
 {
+    /* 系统「选择文件夹」给的是 content:// tree URI，没法用路径方式创建/试写，
+     * 直接放行，真正的写入在下载完成时由 StorageHelper 负责 */
+    if (dir.trimmed().startsWith(QLatin1String("content://"), Qt::CaseInsensitive))
+        return QString();
     const QString path = dir.trimmed().isEmpty() ? appMusicDir() : dir.trimmed();
     if (!QDir().mkpath(path))
         return QStringLiteral("目录无法创建");

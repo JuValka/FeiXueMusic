@@ -233,6 +233,15 @@ ApplicationWindow {
         onPageRequested: function (p) { root.page = p; }
     }
 
+    /* 账号操作结果统一走 toast */
+    Connections {
+        target: Auth
+        function onAuthFinished(ok, message) {
+            if (message && message.length)
+                root.showToast(message);
+        }
+    }
+
     /* 返回键：C++ 层拦截后再问 QML，弹层有焦点时也能收到 */
     Connections {
         target: BackKey

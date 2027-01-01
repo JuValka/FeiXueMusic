@@ -7,21 +7,21 @@
 | --- | --- |
 | 开发者 | JuValka |
 | 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
-| 当前版本 | 1.7.4（Android versionCode 16） |
+| 当前版本 | 1.8.0（Android versionCode 17） |
 | 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
 
 ## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.7.4-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
-| Windows | `飞雪音乐-1.7.4-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.7.4-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.8.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），27.5 MB |
+| Windows | `飞雪音乐-1.8.0-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.8.0-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 三端产物由 GitHub Actions（`.github/workflows/build.yml`）在推送带 `[release]` 的提交时自动构建并挂到 Release。
 
 - Android 侧 CI 用 **Qt 6.7.3**（Qt 6.8.3 的 Android 包只在 Qt 在线安装器提供，公开镜像取不到），桌面端仍是 6.8.3
-- Android 产物由 CI 用**仓库内固定发布证书** `android/keystore/feixue-release.jks`（密码在 `android/keystore/keystore.properties`）签名，产物名 `FeiXueMusic-<版本>-arm64-v8a.apk`；若配置了 Secrets 则优先用 Secrets
+- Android 产物由 CI 用**仓库内固定发布证书** `signing/feixue-release.jks`（密码在 `signing/keystore.properties`）签名，产物名 `FeiXueMusic-<版本>-arm64-v8a.apk`；若配置了 Secrets 则优先用 Secrets
 - ⚠️ 该证书**随仓库公开分发**（便于任何人复现同一签名的包），因此签名只代表「与官方包同一把钥匙、可覆盖安装」，不代表来源可信。发布证书 SHA-256 指纹：`71:6E:4E:60:B7:0F:1A:33:B3:76:11:3E:9A:18:F9:D9:8B:02:10:E0:19:39:DE:71:D2:9C:B9:94:07:17:56:CE`（DN `CN=JuValka, OU=FeiXueMusic, O=JuValka, C=CN`，RSA 4096，有效期至 2057 年）。本地出包请直接用它，换钥匙会导致覆盖安装失败
 
 ---
@@ -105,6 +105,19 @@
 - 播放音质同样为弹层单选，选择持久化到 QSettings
 - **队列持久化**：播放列表与当前索引写 QSettings（`player/queue`、`player/index`），退出 / 强杀后仍在，按 `source:id` 去重
 
+## 八·五、Android 系统集成
+
+- **注册到系统播放器**：`android/src/com/lkii/solara/MediaSessionService.java` 用平台 `MediaSession` + `Notification.MediaStyle` 把「正在播放」交给系统，锁屏 / 通知栏 / 蓝牙耳机按键都能控制；C++ 侧 `src/MediaSession.*` 通过 JNI 推状态、收按键
+- **不会被后台冻结**：同一服务以 `foregroundServiceType="mediaPlayback"` 常驻前台（Android 14 需要 `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限，已在 Manifest 声明）
+- **下载目录**：设置里「选择文件夹」调系统目录选择器；选到 SAF 目录（`content://`）时先下到缓存再经 `StorageHelper` 用 `DocumentsContract` 写入，不需要额外存储权限
+
+## 八·六、账户（邀请码注册）
+
+- 客户端：`src/AuthService.*`，token 存 QSettings，30 天有效；设置页「账户」卡片支持 登录 / 邀请码注册 / 退出
+- 服务端：`tools/auth-proxy`（Cloudflare Worker + D1），PBKDF2-SHA256 12 万次迭代存哈希，邀请码一次性且有有效期
+- 部署三步：`wrangler d1 create feixue-auth` → `wrangler d1 execute feixue-auth --file=./schema.sql --remote` → `wrangler secret put ADMIN_TOKEN`，然后 `wrangler deploy`，把地址填进设置页
+- 发邀请码：`curl -X POST https://<你的域>/admin/invites -H "X-Admin-Token: <ADMIN_TOKEN>" -H "content-type: application/json" -d '{"count":5,"days":30}'`
+
 ## 九、设置页（顶栏 ≡ 进入，全屏子页）
 
 外观（毛玻璃透明度 + 封面模糊开关）→ 播放音质 → 下载（默认音质 / 目录预设与自定义 + 写入测试）→ 存储与同步（本地 / WebDAV / 云数据库）→ 关于（版本、开发者、**版权与来源**、免责声明）。
@@ -169,15 +182,15 @@ cmake --build build-android-arm64 -j 8 --target apk
 
 产物：`build-android-arm64/android-build/build/outputs/apk/release/android-build-release-unsigned.apk`（Release 会输出未签名包）。
 
-签名出包（用仓库内发布证书 `android/keystore/feixue-release.jks`；证书指纹见「快速开始」一节）：
+签名出包（用仓库内发布证书 `signing/feixue-release.jks`；证书指纹见「快速开始」一节）：
 
 ```powershell
 $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.7.4-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.7.4-arm64-v8a.apk
+  --out FeiXueMusic-1.8.0-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.8.0-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -193,7 +206,7 @@ cmake --build build-desktop -j 8
 mkdir dist\windows\飞雪音乐
 copy build-desktop\appSolaraQt.exe dist\windows\飞雪音乐\FeiXueMusic.exe
 & "<Qt>\mingw_64\bin\windeployqt.exe" --release --qmldir qml dist\windows\飞雪音乐\FeiXueMusic.exe
-Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.7.4-win64.zip -Force
+Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.8.0-win64.zip -Force
 ```
 
 桌面版窗口是竖屏比例（416×859），布局与手机一致；下载目录默认落到系统 `音乐` 文件夹。

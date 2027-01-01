@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SolaraQt VERSION 1.7.4 LANGUAGES CXX)
+project(SolaraQt VERSION 1.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,12 @@ qt_add_executable(appSolaraQt
     src/SystemBar.cpp
     src/BackKeyFilter.h
     src/BackKeyFilter.cpp
+    src/MediaSession.h
+    src/MediaSession.cpp
+    src/AuthService.h
+    src/AuthService.cpp
+    src/AndroidStorage.h
+    src/AndroidStorage.cpp
 )
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -93,8 +99,8 @@ if(ANDROID)
     set_target_properties(appSolaraQt PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         QT_ANDROID_PACKAGE_NAME "com.lkii.solara"
-        QT_ANDROID_VERSION_NAME "1.7.4"
-        QT_ANDROID_VERSION_CODE 16
+        QT_ANDROID_VERSION_NAME "1.8.0"
+        QT_ANDROID_VERSION_CODE 17
         QT_ANDROID_MIN_SDK_VERSION 24
         QT_ANDROID_TARGET_SDK_VERSION 34
         QT_ANDROID_APP_NAME "飞雪音乐"

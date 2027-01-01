@@ -9,6 +9,8 @@ Item {
     id: page
     /* topPad：沉浸模式下避开状态栏 */
     property real topPad: 0
+    /** 0=登录，1=邀请码注册 */
+    property int authMode: 0
 
     signal closeRequested()
 
@@ -439,6 +441,217 @@ Item {
                                 page.Window.window.showToast("下载目录已更新")
                             } else {
                                 page.Window.window.showToast("目录不可用：" + err)
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* ---------------- 账户（登录 / 邀请码注册） ---------------- */
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: accountCol.height + 28
+                radius: Theme.r
+                color: Qt.rgba(1, 1, 1, 0.88)
+                border.color: Theme.glassLine
+
+                ColumnLayout {
+                    id: accountCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 14
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "账户"; color: Theme.text; font.pixelSize: 15; font.bold: true }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: Auth.loggedIn ? "已登录" : "未登录"
+                            color: Auth.loggedIn ? Theme.ok : Theme.faint
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    /* 已登录 */
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        visible: Auth.loggedIn
+                        Text {
+                            text: Auth.email
+                            color: Theme.text
+                            font.pixelSize: 13
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 36
+                            radius: 10
+                            color: Theme.chipBg
+                            Text {
+                                anchors.centerIn: parent
+                                text: "退出登录"
+                                color: Theme.danger
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: Auth.logout()
+                            }
+                        }
+                    }
+
+                    /* 未登录：服务器地址 / 邮箱 / 密码 / 邀请码 */
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: !Auth.loggedIn
+
+                        Text {
+                            text: "服务器地址（自建账号服务，可在 tools/auth-proxy 部署）"
+                            color: Theme.sub
+                            font.pixelSize: 10
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                        }
+                        TextField {
+                            id: authServer
+                            Layout.fillWidth: true
+                            height: 38
+                            placeholderText: "https://feixue-auth.你的账号.workers.dev"
+                            text: Auth.baseUrl
+                            color: Theme.text
+                            font.pixelSize: 12
+                            leftPadding: 12
+                            selectByMouse: true
+                            onEditingFinished: Auth.baseUrl = text
+                            background: Rectangle {
+                                radius: 10
+                                color: Qt.rgba(1, 1, 1, 0.9)
+                                border.color: authServer.activeFocus ? Theme.accent : Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                                border.width: 1
+                            }
+                        }
+
+                        TextField {
+                            id: authEmail
+                            Layout.fillWidth: true
+                            height: 38
+                            placeholderText: "邮箱"
+                            color: Theme.text
+                            font.pixelSize: 12
+                            leftPadding: 12
+                            inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoPredictiveText
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: 10
+                                color: Qt.rgba(1, 1, 1, 0.9)
+                                border.color: authEmail.activeFocus ? Theme.accent : Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                                border.width: 1
+                            }
+                        }
+
+                        TextField {
+                            id: authPassword
+                            Layout.fillWidth: true
+                            height: 38
+                            placeholderText: "密码（至少 8 位）"
+                            color: Theme.text
+                            font.pixelSize: 12
+                            leftPadding: 12
+                            echoMode: TextInput.Password
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: 10
+                                color: Qt.rgba(1, 1, 1, 0.9)
+                                border.color: authPassword.activeFocus ? Theme.accent : Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                                border.width: 1
+                            }
+                        }
+
+                        TextField {
+                            id: authInvite
+                            Layout.fillWidth: true
+                            height: 38
+                            visible: page.authMode === 1
+                            placeholderText: "邀请码（找管理员要）"
+                            color: Theme.text
+                            font.pixelSize: 12
+                            leftPadding: 12
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: 10
+                                color: Qt.rgba(1, 1, 1, 0.9)
+                                border.color: authInvite.activeFocus ? Theme.accent : Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                                border.width: 1
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 34
+                                radius: 10
+                                color: page.authMode === 0 ? Theme.accent : Theme.chipBg
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "登录"
+                                    color: page.authMode === 0 ? "#FFFFFF" : Theme.sub
+                                    font.pixelSize: 12
+                                    font.bold: page.authMode === 0
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: page.authMode = 0
+                                }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 34
+                                radius: 10
+                                color: page.authMode === 1 ? Theme.accent : Theme.chipBg
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "邀请码注册"
+                                    color: page.authMode === 1 ? "#FFFFFF" : Theme.sub
+                                    font.pixelSize: 12
+                                    font.bold: page.authMode === 1
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: page.authMode = 1
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 38
+                            radius: 10
+                            color: Auth.busy ? Qt.rgba(0.24, 0.43, 0.94, 0.55) : Theme.accent
+                            Text {
+                                anchors.centerIn: parent
+                                text: Auth.busy ? "处理中…"
+                                    : (page.authMode === 0 ? "登录" : "注册并登录")
+                                color: "#FFFFFF"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !Auth.busy
+                                onClicked: {
+                                    Auth.baseUrl = authServer.text;
+                                    if (page.authMode === 0)
+                                        Auth.login(authEmail.text, authPassword.text);
+                                    else
+                                        Auth.registerAccount(authEmail.text, authPassword.text,
+                                                             authInvite.text);
+                                }
                             }
                         }
                     }

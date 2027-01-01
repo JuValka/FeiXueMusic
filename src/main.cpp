@@ -17,6 +17,8 @@
 #include "SyncService.h"
 #include "SystemBar.h"
 #include "BackKeyFilter.h"
+#include "MediaSession.h"
+#include "AuthService.h"
 #include "AppSettings.h"
 
 int main(int argc, char *argv[])
@@ -39,6 +41,7 @@ int main(int argc, char *argv[])
     api.setBaseUrl(settings.apiBase());
 
     LibraryStore library;
+    AuthService auth;
     PlayerController player(&api, &library);
     SyncService sync(&library);
 
@@ -62,6 +65,26 @@ int main(int argc, char *argv[])
     /* 返回键在应用层统一拦截：弹层有焦点时原来的 Keys 处理器收不到事件 */
     BackKeyFilter backKey;
     QCoreApplication::instance()->installEventFilter(&backKey);
+
+    /* Android：把播放状态注册到系统（锁屏 / 通知栏 / 蓝牙按键），并靠前台服务避免被冻结 */
+    MediaSession media;
+    media.attach(&player);
+    QObject::connect(&media, &MediaSession::command, &player,
+                     [&player](const QString &cmd, qint64 arg) {
+                         if (cmd == QLatin1String("play")) {
+                             if (!player.playing())
+                                 QMetaObject::invokeMethod(&player, "toggle");
+                         } else if (cmd == QLatin1String("pause")) {
+                             if (player.playing())
+                                 QMetaObject::invokeMethod(&player, "toggle");
+                         } else if (cmd == QLatin1String("next")) {
+                             QMetaObject::invokeMethod(&player, "next");
+                         } else if (cmd == QLatin1String("prev")) {
+                             QMetaObject::invokeMethod(&player, "prev");
+                         } else if (cmd == QLatin1String("seek")) {
+                             QMetaObject::invokeMethod(&player, "seek", Q_ARG(qint64, arg));
+                         }
+                     });
     engine.rootContext()->setContextProperty(QStringLiteral("AppSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("MusicApi"), &api);
     engine.rootContext()->setContextProperty(QStringLiteral("Library"), &library);
@@ -69,6 +92,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("Sync"), &sync);
     engine.rootContext()->setContextProperty(QStringLiteral("SystemBar"), &systemBar);
     engine.rootContext()->setContextProperty(QStringLiteral("BackKey"), &backKey);
+    engine.rootContext()->setContextProperty(QStringLiteral("Auth"), &auth);
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

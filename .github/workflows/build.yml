@@ -185,13 +185,13 @@ jobs:
           if [ -n "${KS_B64:-}" ] && [ -n "${KS_PW:-}" ]; then
             echo "$KS_B64" | base64 -d > /tmp/release.jks
             KS_FILE=/tmp/release.jks
-          elif [ -f android/keystore/feixue-release.jks ]; then
-            echo "使用仓库内置证书 android/keystore/feixue-release.jks"
-            KS_FILE=android/keystore/feixue-release.jks
-            if [ -f android/keystore/keystore.properties ]; then
-              KS_PW=$(grep -m1 '^storePassword=' android/keystore/keystore.properties | cut -d= -f2-)
-              KEY_PW=$(grep -m1 '^keyPassword=' android/keystore/keystore.properties | cut -d= -f2-)
-              KEY_ALIAS=$(grep -m1 '^keyAlias=' android/keystore/keystore.properties | cut -d= -f2-)
+          elif [ -f signing/feixue-release.jks ]; then
+            echo "使用仓库内置证书 signing/feixue-release.jks"
+            KS_FILE=signing/feixue-release.jks
+            if [ -f signing/keystore.properties ]; then
+              KS_PW=$(grep -m1 '^storePassword=' signing/keystore.properties | cut -d= -f2-)
+              KEY_PW=$(grep -m1 '^keyPassword=' signing/keystore.properties | cut -d= -f2-)
+              KEY_ALIAS=$(grep -m1 '^keyAlias=' signing/keystore.properties | cut -d= -f2-)
             fi
           else
             KS_FILE=

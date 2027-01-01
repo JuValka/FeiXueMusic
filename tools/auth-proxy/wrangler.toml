@@ -1,0 +1,15 @@
+name = "feixue-auth"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# 建库： wrangler d1 create feixue-auth
+# 然后把返回的 database_id 填到这里
+[[d1_databases]]
+binding = "DB"
+database_name = "feixue-auth"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+
+# 管理员令牌（发邀请码用）： wrangler secret put ADMIN_TOKEN
+# 可选：注册总开关，"1" 关闭注册
+[vars]
+REGISTRATION_OPEN = "1"
