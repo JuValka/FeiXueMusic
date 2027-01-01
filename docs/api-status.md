@@ -105,7 +105,11 @@
   - 429 / 1015 不再触发全局冷却，也不做退避
   - 第 1 次重试**换方法**：同一个接口改用 `POST`（form-urlencoded，参数放 body）
   - 第 2 次及以后：`GET` 并追加 `_fx=<毫秒时间戳>`，绕过中间层缓存，确保请求真的打到服务端
-  - 最多重试 8 次，每次都在日志里标 `HTTP 429 已忽略（验证模式）→ 强制重试 attempt N POST`
+  - 最多重试 **60 次**，间隔固定 800ms；每次都在日志与设置页输出一行定位信息：
+    `[429] url attempt 3/60 retryAfter=7 server=nginx cf-ray=- cf-mitigated=- body=...`
+    - `cf-ray` 有值 + `server=cloudflare` → **Cloudflare 拦的**（人机校验/规则），不是你的服务端
+    - `server=你的服务端` / `cf-ray=-` → 是**你自己的服务端返回的 429**，可以顺着这个 attempt 序列查
+    - `cf-mitigated=challenge` → 命中的是 CF 人机校验，重试不会通过
 - **接口基址** 输入框：改完立即生效，写入 `QSettings: api/base`（与 AppSettings 共用一份）
 - **连发自检 ×3 / ×5 / ×10**：对 url 接口连发 N 次，逐条显示 `HTTP 状态 / 耗时 / 响应片段`，并把同样的内容打到日志 `[Probe]`
 

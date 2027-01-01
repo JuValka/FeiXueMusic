@@ -48,7 +48,9 @@ constexpr int kMaxAttempts = 2;
  *  4 次重试能把「榜单/搜索」的失败率压到个位数，而 503 本身返回很快，不会拖时间 */
 constexpr int kMaxAttemptsUnstable = 4;
 /** 验证模式（忽略 429）下的重试次数：够看到服务端是否放行，又不至于死循环 */
-constexpr int kMaxAttemptsIgnore429 = 8;
+constexpr int kMaxAttemptsIgnore429 = 60;
+/** 验证模式下两次重试的间隔：固定 800ms，既不打死服务端，又能连续打出痕迹 */
+constexpr int kIgnore429RetryDelayMs = 800;
 /** 源站抖动时每次退避的基数（毫秒），按 1.2s / 2.4s / 4.8s 递增并加抖动 */
 constexpr qint64 kUnstableBackoffBase = 1200;
 /** 源站抖动只对「自己这一类接口」做很短的保护，别把播放请求连坐 */
@@ -623,15 +625,33 @@ void MusicApi::handleReply(QNetworkReply *reply)
             again.attempt = attempt + 1;
             again.nocache = nocache;
             if (ignored429) {
-                /* 服务端验证模式：429 后「换方法」立刻强制再打一次
+                /* 服务端验证模式：429 后「换方法」继续强制打，直到不是 429（最多 60 次）
                  *   attempt 1 → 改用 POST
-                 *   attempt ≥2 → GET + 时间戳参数（绕过中间层缓存，确保真打到服务端）
-                 * 每一步都记日志，方便在服务端顺着请求查是哪个环节限的 */
+                 *   attempt ≥2 → GET + 时间戳参数（绕过中间层缓存，确保真打到服务端） */
                 again.post = (attempt == 0);
                 again.cacheBust = (attempt == 0) ? 0 : QDateTime::currentMSecsSinceEpoch() % 1000000;
-                qWarning() << "[MusicApi]" << kind << "HTTP 429 已忽略（验证模式）→ 强制重试 attempt"
-                           << (attempt + 1) << (again.post ? "POST" : "GET+cacheBust");
-                enqueue(again);
+                /* 把这次 429 的来源线索一起抛出来：cf-ray / server 头能区分
+                 * 「Cloudflare 拦的」还是「你自己的服务端返的」，这是顺着查的第一步 */
+                const QString cfRay = QString::fromLatin1(reply->rawHeader("cf-ray"));
+                const QString server = QString::fromLatin1(reply->rawHeader("server"));
+                const QString via = QString::fromLatin1(reply->rawHeader("via"));
+                const QString mitigated = QString::fromLatin1(reply->rawHeader("cf-mitigated"));
+                const QString bodyHint = QString::fromUtf8(body.left(80)).simplified();
+                const QString detail = QStringLiteral("[429] %1 attempt %2/%3  retryAfter=%4  server=%5  cf-ray=%6 %7 %8 body=%9")
+                                           .arg(kind)
+                                           .arg(attempt + 1)
+                                           .arg(kMaxAttemptsIgnore429)
+                                           .arg(retryAfterSec)
+                                           .arg(server.isEmpty() ? QStringLiteral("-") : server)
+                                           .arg(cfRay.isEmpty() ? QStringLiteral("-") : cfRay)
+                                           .arg(via.isEmpty() ? QString() : QStringLiteral("via=%1").arg(via))
+                                           .arg(mitigated.isEmpty() ? QString()
+                                                                    : QStringLiteral("cf-mitigated=%1").arg(mitigated))
+                                           .arg(bodyHint);
+                qWarning().noquote() << "[MusicApi]" << detail
+                                     << (again.post ? "→ POST" : "→ GET+cacheBust");
+                emit probeLine(detail);
+                QTimer::singleShot(kIgnore429RetryDelayMs, this, [this, again]() { enqueue(again); });
                 pump();
                 return;
             }
@@ -706,6 +726,10 @@ void MusicApi::handleReply(QNetworkReply *reply)
             return;
         }
 
+        emit probeLine(QStringLiteral("[失败] %1 attempt %2  HTTP %3  %4")
+                           .arg(kind).arg(attempt + 1)
+                           .arg(status > 0 ? QString::number(status) : reply->errorString())
+                           .arg(reason));
         if (kind == QLatin1String("url")) {
             emit urlFailed(key, reason);
         } else if (kind == QLatin1String("search") || kind == QLatin1String("playlist")
