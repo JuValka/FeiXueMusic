@@ -12,6 +12,8 @@
 #include <QSaveFile>
 #include <QRandomGenerator>
 #include <QDebug>
+#include <QSettings>
+#include <QElapsedTimer>
 #include <algorithm>
 
 namespace {
@@ -45,6 +47,8 @@ constexpr int kMaxAttempts = 2;
 /** 源站抖动（503/502/504/521…）时多试几次：实测 503 出现率约 40%，
  *  4 次重试能把「榜单/搜索」的失败率压到个位数，而 503 本身返回很快，不会拖时间 */
 constexpr int kMaxAttemptsUnstable = 4;
+/** 验证模式（忽略 429）下的重试次数：够看到服务端是否放行，又不至于死循环 */
+constexpr int kMaxAttemptsIgnore429 = 8;
 /** 源站抖动时每次退避的基数（毫秒），按 1.2s / 2.4s / 4.8s 递增并加抖动 */
 constexpr qint64 kUnstableBackoffBase = 1200;
 /** 源站抖动只对「自己这一类接口」做很短的保护，别把播放请求连坐 */
@@ -102,7 +106,8 @@ MusicApi::MusicApi(QObject *parent)
     /* 允许不改代码就切到自建缓存代理（见 tools/cache-proxy）：
      * 环境变量 FEIXUE_API_BASE 优先，其次 QSettings 的 api/baseUrl。 */
     const QString envBase = qEnvironmentVariable("FEIXUE_API_BASE").trimmed();
-    if (!envBase.isEmpty())
+    m_envLocked = !envBase.isEmpty();
+    if (m_envLocked)
         m_baseUrl = envBase;
     qInfo() << "[MusicApi] TLS available:" << QSslSocket::supportsSsl()
             << QSslSocket::sslLibraryVersionString();
@@ -110,6 +115,14 @@ MusicApi::MusicApi(QObject *parent)
     m_cachePath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                   + QStringLiteral("/apicache.json");
     loadDiskCache();
+
+    m_ignore429 = QSettings().value(QStringLiteral("api/ignore429"), false).toBool();
+    {
+        /* 和 AppSettings 共用 api/base 这一份配置，避免两个键互相打架 */
+        const QString saved = QSettings().value(QStringLiteral("api/base")).toString().trimmed();
+        if (!saved.isEmpty() && !m_envLocked)
+            m_baseUrl = saved;
+    }
 
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(2500);
@@ -125,6 +138,19 @@ MusicApi::MusicApi(QObject *parent)
     connect(&m_nam, &QNetworkAccessManager::finished, this, [this](QNetworkReply *reply) {
         handleReply(reply);
     });
+
+    /* 命令行自检钩子：FEIXUE_PROBE=5 启动时连发 5 次，结果打到日志（服务器联调时用） */
+    if (!qEnvironmentVariable("FEIXUE_PROBE").trimmed().isEmpty()) {
+        const int n = qEnvironmentVariable("FEIXUE_PROBE").toInt();
+        QTimer::singleShot(1200, this, [this, n]() { probeApi(QStringLiteral("347230"), QStringLiteral("netease"), QStringLiteral("320"), n > 0 ? n : 5); });
+    }
+
+    /* 联调钩子：FEIXUE_TEST_429=1 时启动即打一次直链请求（配合本地 mock 验证 429 换方法重试） */
+    if (qEnvironmentVariable("FEIXUE_TEST_429") == QLatin1String("1")) {
+        QTimer::singleShot(800, this, [this]() {
+            requestUrl(QStringLiteral("347230"), QStringLiteral("netease"), QStringLiteral("320"), true);
+        });
+    }
 
     m_pumpTimer.setSingleShot(true);
     connect(&m_pumpTimer, &QTimer::timeout, this, [this]() { pump(); });
@@ -143,13 +169,93 @@ MusicApi::~MusicApi()
     }
 }
 
+void MusicApi::probeApi(const QString &songId, const QString &source,
+                        const QString &quality, int count)
+{
+    count = qBound(1, count, 20);
+    emit probeLine(QStringLiteral("开始自检：连发 %1 次 url 请求（已放开限频与冷却）").arg(count));
+    /* 自检必须走独立的 QNetworkAccessManager：
+     * 主 manager 的 finished 挂在 handleReply 上，会让自检请求污染正常队列（m_active 变负数） */
+    auto *nam = new QNetworkAccessManager(this);
+    const qint64 bustBase = QDateTime::currentMSecsSinceEpoch() % 1000000;
+    for (int i = 0; i < count; ++i) {
+        QVariantMap p;
+        p.insert(QStringLiteral("id"), songId);
+        p.insert(QStringLiteral("source"), source);
+        p.insert(QStringLiteral("br"), quality);
+        QUrl u = buildUrl(QStringLiteral("url"), p);
+        QUrlQuery q(u.query());
+        q.addQueryItem(QStringLiteral("_fx"), QString::number(bustBase + i));  // 绕过中间层缓存
+        u.setQuery(q);
+
+        QNetworkRequest nr(u);
+        nr.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("SolaraQt/1.0 (Qt; Android)"));
+        nr.setRawHeader("Accept", "application/json");
+        nr.setTransferTimeout(20000);
+
+        auto *timer = new QElapsedTimer;
+        timer->start();
+        auto *reply = nam->get(nr);
+        const int idx = i + 1;
+        nam->setProperty("probeCount", count);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, timer, idx, nam]() {
+            const int st = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const qint64 ms = timer->elapsed();
+            delete timer;
+            const QByteArray body = reply->readAll();
+            const QString snippet = QString::fromUtf8(body.left(160)).simplified();
+            const QString lineText = QStringLiteral("#%1  HTTP %2  %3ms  %4")
+                               .arg(idx)
+                               .arg(st ? QString::number(st) : reply->errorString())
+                               .arg(ms)
+                               .arg(snippet);
+            qInfo().noquote() << "[Probe]" << lineText;
+            emit probeLine(lineText);
+            reply->deleteLater();
+            if (idx == nam->property("probeCount").toInt())
+                nam->deleteLater();
+        });
+    }
+}
+
+void MusicApi::setIgnore429(bool on)
+{
+    if (m_ignore429 == on)
+        return;
+    m_ignore429 = on;
+    {
+        QSettings st;
+        st.setValue(QStringLiteral("api/ignore429"), on);
+    }
+    if (on) {
+        /* 打开时清掉残留的冷却 / 熔断，否则开关“没生效”的错觉都来自这里 */
+        m_cooldownUntil = 0;
+        _breakUntil.clear();
+        _failStreak.clear();
+        _tokens = 0.0;
+        _lastRefillMs = 0;
+        qWarning() << "[MusicApi] 429 忽略模式开启：不再限频、不再退避（仅用于自建服务端验证）";
+    } else {
+        qWarning() << "[MusicApi] 429 忽略模式关闭：恢复限频与退避";
+    }
+    emit ignore429Changed();
+    pump();
+}
+
 void MusicApi::setBaseUrl(const QString &url)
 {
     const QString trimmed = url.trimmed();
     const QString next = trimmed.isEmpty() ? kDefaultBase : trimmed;
+    if (m_envLocked && next != m_baseUrl) {
+        /* 环境变量 FEIXUE_API_BASE 优先级最高：调试时不允许被界面/配置文件覆盖 */
+        qInfo() << "[MusicApi] 忽略 baseUrl 覆盖（FEIXUE_API_BASE 已锁定）" << next;
+        return;
+    }
     if (next == m_baseUrl)
         return;
     m_baseUrl = next;
+    QSettings().setValue(QStringLiteral("api/base"), next);
+    qInfo() << "[MusicApi] base url ->" << next;
     emit baseUrlChanged();
 }
 
@@ -305,7 +411,7 @@ void MusicApi::schedulePump(qint64 delayMs)
 void MusicApi::pump()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_cooldownUntil > now) {
+    if (!m_ignore429 && m_cooldownUntil > now) {
         schedulePump(m_cooldownUntil - now);
         return;
     }
@@ -354,14 +460,21 @@ void MusicApi::pump()
             schedulePump(waitUntil - now + 20);
             return;
         }
-        if (_tokens < 1.0) {
+        if (!m_ignore429 && _tokens < 1.0) {
             schedulePump(qint64((1.0 - _tokens) / kRefillPerSec * 1000.0) + 20);
             return;
         }
 
         const Request req = m_queue.takeAt(pick);
-        _tokens -= 1.0;
-        QNetworkRequest nr(req.url);
+        if (!m_ignore429)
+            _tokens -= 1.0;
+        QUrl sendUrl = req.url;
+        if (req.cacheBust > 0) {
+            QUrlQuery q(sendUrl.query());
+            q.addQueryItem(QStringLiteral("_fx"), QString::number(req.cacheBust));
+            sendUrl.setQuery(q);
+        }
+        QNetworkRequest nr(sendUrl);
         nr.setHeader(QNetworkRequest::UserAgentHeader,
                      QStringLiteral("SolaraQt/1.0 (Qt; Android)"));
         nr.setRawHeader("Accept", "application/json");
@@ -370,7 +483,21 @@ void MusicApi::pump()
                            || req.kind == QStringLiteral("search_alt"));
         nr.setTransferTimeout(req.kind == QStringLiteral("url") ? 35000 : (bulk ? kTimeoutBulk : 20000));
 
-        QNetworkReply *reply = m_nam.get(nr);
+        QNetworkReply *reply = nullptr;
+        if (req.post) {
+            /* 验证模式「换方法」：同一个接口用 POST 再打一次，
+             * 服务端日志里能立刻区分是哪一种调用方式被 429 的 */
+            nr.setHeader(QNetworkRequest::ContentTypeHeader,
+                         QStringLiteral("application/x-www-form-urlencoded"));
+            QByteArray body;
+            for (const auto &item : QUrlQuery(sendUrl).queryItems(QUrl::FullyEncoded))
+                body += item.first.toUtf8() + "=" + item.second.toUtf8() + "&";
+            sendUrl.setQuery(QString());
+            nr.setUrl(sendUrl);
+            reply = m_nam.post(nr, body);
+        } else {
+            reply = m_nam.get(nr);
+        }
         reply->setProperty("kind", req.kind);
         reply->setProperty("key", req.key);
         reply->setProperty("cacheKey", req.cacheKey);
@@ -402,11 +529,13 @@ void MusicApi::handleReply(QNetworkReply *reply)
     /* 429 / 1015 才是「你打太快」（按 IP 计，必须全局降频）；
      * 503 是源站自己的过载/抖动（实测连发 6 个就冒 2 个，静默一下就恢复），
      * 混进限流处理会让榜单和搜索被冻结好几分钟——这才是「榜单加载不出来」的真因。 */
-    const bool throttled = (status == 429 || status == 1015);
+    const bool throttled = (status == 429 || status == 1015) && !m_ignore429;
     const bool unstable = (status == 503 || status == 500 || status == 502 || status == 504
                            || status == 520 || status == 521 || status == 522 || status == 523
                            || status == 524 || status == 525);
-    const bool rateLimited = throttled;
+    /* rateLimited 决定「要不要重试」，throttled 决定「要不要冷却」——忽略模式下两者分离 */
+    const bool rateLimited = (status == 429 || status == 1015);
+    const bool ignored429 = rateLimited && m_ignore429;
     const bool originDown = isOriginDownStatus(status);
     const bool serverErr = (status >= 500);
     const bool retryable = (rateLimited || serverErr
@@ -482,7 +611,8 @@ void MusicApi::handleReply(QNetworkReply *reply)
 
         /* 就地重试：只在冷却不超过 8 秒时做，久了交给上层（播放器有 8~15 秒自动重试并会给用户提示），
          * 否则用户会一直卡在 loading 上。 */
-        const int maxAttempts = throttled ? kMaxAttempts : kMaxAttemptsUnstable;
+        const int maxAttempts = throttled ? kMaxAttempts
+                            : (ignored429 ? kMaxAttemptsIgnore429 : kMaxAttemptsUnstable);
         if (retryable && attempt + 1 < maxAttempts
             && (!rateLimited && !serverErr ? true : (m_cooldownUntil - nowMs) <= 8000)) {
             Request again;
@@ -492,6 +622,19 @@ void MusicApi::handleReply(QNetworkReply *reply)
             again.cacheKey = cacheKey;
             again.attempt = attempt + 1;
             again.nocache = nocache;
+            if (ignored429) {
+                /* 服务端验证模式：429 后「换方法」立刻强制再打一次
+                 *   attempt 1 → 改用 POST
+                 *   attempt ≥2 → GET + 时间戳参数（绕过中间层缓存，确保真打到服务端）
+                 * 每一步都记日志，方便在服务端顺着请求查是哪个环节限的 */
+                again.post = (attempt == 0);
+                again.cacheBust = (attempt == 0) ? 0 : QDateTime::currentMSecsSinceEpoch() % 1000000;
+                qWarning() << "[MusicApi]" << kind << "HTTP 429 已忽略（验证模式）→ 强制重试 attempt"
+                           << (attempt + 1) << (again.post ? "POST" : "GET+cacheBust");
+                enqueue(again);
+                pump();
+                return;
+            }
             if (!throttled) {
                 /* 源站抖动：1.2s / 2.4s / 4.8s（带抖动）后再打，别在同一个抖动窗口里连撞 */
                 const qint64 delay = backoffMs(attempt, kUnstableBackoffBase);

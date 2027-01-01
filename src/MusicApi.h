@@ -27,6 +27,9 @@ class MusicApi : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString baseUrl READ baseUrl WRITE setBaseUrl NOTIFY baseUrlChanged)
+    /** 服务端验证开关：忽略 429/1015 的限速处理（不做全局冷却、不做退避、不限频）。
+     *  只用于“接口是自己部署的、要看服务端真实返回”的场景，默认关闭。 */
+    Q_PROPERTY(bool ignore429 READ ignore429 WRITE setIgnore429 NOTIFY ignore429Changed)
 
 public:
     explicit MusicApi(QObject *parent = nullptr);
@@ -34,6 +37,9 @@ public:
 
     QString baseUrl() const { return m_baseUrl; }
     void setBaseUrl(const QString &url);
+
+    bool ignore429() const { return m_ignore429; }
+    void setIgnore429(bool on);
 
     Q_INVOKABLE void search(const QString &keyword, const QString &source,
                             int count = 20, int page = 1);
@@ -44,6 +50,11 @@ public:
     Q_INVOKABLE void requestCover(const QString &picId, const QString &source, int size = 500);
     /** 换源搜索：按「歌名 歌手」在指定音源找同名曲，用于原音源拿不到直链时的兜底 */
     Q_INVOKABLE void searchAlt(const QString &keyword, const QString &source, int count = 8);
+    /** 服务端联调自检：对当前接口连发 count 次 url 请求（无视 429 与限频），
+     *  每次结果通过 probeLine 回传「状态码 + 耗时 + 响应片段」，便于在服务端顺着查 */
+    Q_INVOKABLE void probeApi(const QString &songId, const QString &source,
+                              const QString &quality, int count = 5);
+
     /** 任一音质已缓存的非空直链（用于音质降级失败时直接复用，避免二次回源） */
     Q_INVOKABLE QString cachedUrlFor(const QString &source, const QString &id,
                                     bool allowExpired = false) const;
@@ -53,6 +64,9 @@ public:
 
 signals:
     void baseUrlChanged();
+    void ignore429Changed();
+    /** 自检单行结果（状态码 / 耗时 / 响应片段 / 是否走了 POST） */
+    void probeLine(const QString &text);
     void searchFinished(const QVariantList &songs);
     void playlistFinished(const QVariantList &songs);
     /** 带榜单 id 的版本，便于多榜单页面区分结果 */
@@ -72,6 +86,10 @@ private:
         QString cacheKey;  // 缓存 key，同时用于在途去重
         int attempt = 0;
         bool nocache = false;
+        /** 验证模式下 429 后「换方法」重试：true 用 POST 强制再打一次 */
+        bool post = false;
+        /** 验证模式下追加的时间戳参数，避免中间层缓存挡住，能真正打到服务端 */
+        qint64 cacheBust = 0;
     };
     struct Entry {
         QVariant value;
@@ -125,4 +143,8 @@ private:
     QTimer m_saveTimer;
 
     QString m_baseUrl;
+    /** 服务端验证模式：忽略 429 限速（见 ignore429 属性说明） */
+    bool m_ignore429 = false;
+    /** FEIXUE_API_BASE 是否已锁定接口地址（联调时不让界面覆盖） */
+    bool m_envLocked = false;
 };

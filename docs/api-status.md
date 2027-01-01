@@ -93,3 +93,35 @@
 3. `521` 是回源失败/源站宕机，**整站一起 521 时客户端无能为力**；唯一能保住体验的是磁盘里的「最后一份好数据」→ 失败后直接展示过期缓存。
 4. 上游 `source` 只支持 **netease / joox**，`kuwo` 已不可用 → 换源兜底改成 netease ⇄ joox。
 5. 「绕过限制」在技术上不成立，也不做（伪造 `cf_clearance`、换 UA 硬顶都属于滥用）。能做的只有：降频、缓存、预取、自建缓存代理（`tools/cache-proxy`）。
+
+---
+
+## 六、自建接口联调：忽略 429（强制调用）模式
+
+接口是自己部署的时候，客户端的自动降频会把「服务端到底怎么回」这件事藏起来。设置页
+「接口调试」里提供了联调模式：
+
+- **忽略 429（强制调用）** 开关（持久化在 `QSettings: api/ignore429`）
+  - 429 / 1015 不再触发全局冷却，也不做退避
+  - 第 1 次重试**换方法**：同一个接口改用 `POST`（form-urlencoded，参数放 body）
+  - 第 2 次及以后：`GET` 并追加 `_fx=<毫秒时间戳>`，绕过中间层缓存，确保请求真的打到服务端
+  - 最多重试 8 次，每次都在日志里标 `HTTP 429 已忽略（验证模式）→ 强制重试 attempt N POST`
+- **接口基址** 输入框：改完立即生效，写入 `QSettings: api/base`（与 AppSettings 共用一份）
+- **连发自检 ×3 / ×5 / ×10**：对 url 接口连发 N 次，逐条显示 `HTTP 状态 / 耗时 / 响应片段`，并把同样的内容打到日志 `[Probe]`
+
+联调优先用环境变量（优先级最高，会锁定基址不被界面覆盖）：
+
+```bash
+FEIXUE_API_BASE=https://你的接口/api.php FEIXUE_TEST_429=1 ./appSolaraQt
+FEIXUE_API_BASE=https://你的接口/api.php FEIXUE_PROBE=5 ./appSolaraQt
+```
+
+验证记录（本地 mock：GET 返回 429 + `Retry-After: 7`，POST 返回 200）：
+
+```
+[MusicApi] "url" HTTP 429 已忽略（验证模式）→ 强制重试 attempt 1 POST
+SRV GET  /api.php?types=url&br=320&id=347230&source=netease            429
+SRV POST body: types=url&br=320&id=347230&source=netease&              200
+```
+
+关闭开关即恢复正式行为：429 按 `Retry-After` 全局限频 + 指数退避。

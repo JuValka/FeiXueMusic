@@ -11,8 +11,16 @@ Item {
     property real topPad: 0
     /** 0=登录，1=邀请码注册 */
     property int authMode: 0
+    /** 接口自检输出（只保留最近一次会话） */
+    property alias debugLog: debugLogItem
 
     signal closeRequested()
+
+    QtObject {
+        id: debugLogItem
+        property string text: ""
+        function clear() { text = ""; }
+    }
 
     readonly property var qualityOrder: ["128", "192", "320", "999"]
     readonly property var qualityNames: ({ "128": "标准", "192": "高品", "320": "极高", "999": "无损" })
@@ -1027,6 +1035,158 @@ Item {
                                 Sync.save();
                                 page.Window.window.showToast("同步配置已保存");
                             }
+                        }
+                    }
+                }
+            }
+
+            /* ---------------- 接口调试（自建服务端联调） ---------------- */
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: debugCol.height + 28
+                radius: Theme.r
+                color: Qt.rgba(1, 1, 1, 0.88)
+                border.color: Theme.glassLine
+
+                ColumnLayout {
+                    id: debugCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Text { text: "接口调试"; color: Theme.text; font.pixelSize: 15; font.bold: true }
+                    Text {
+                        text: "仅用于自建接口联调。开启后 429 不再降频/退避，而是换方法强制重打，便于在服务端日志里顺着查。"
+                        color: Theme.faint
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Column {
+                            spacing: 2
+                            Text { text: "忽略 429（强制调用）"; color: Theme.text; font.pixelSize: 13 }
+                            Text { text: "429 后改用 POST → 再 GET+时间戳，最多重试 8 次"; color: Theme.faint; font.pixelSize: 10 }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            width: 46
+                            height: 26
+                            radius: 13
+                            color: MusicApi.ignore429 ? Theme.danger : Theme.line
+
+                            Rectangle {
+                                x: MusicApi.ignore429 ? parent.width - width - 3 : 3
+                                y: 3
+                                width: 20
+                                height: 20
+                                radius: 10
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 120 } }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: MusicApi.ignore429 = !MusicApi.ignore429
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "接口基址（改完立即生效，留空恢复默认）"
+                        color: Theme.sub
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    TextField {
+                        id: apiBaseField
+                        Layout.fillWidth: true
+                        height: 38
+                        placeholderText: "https://music-api.gdstudio.xyz/api.php"
+                        text: MusicApi.baseUrl
+                        color: Theme.text
+                        font.pixelSize: 12
+                        leftPadding: 12
+                        selectByMouse: true
+                        onEditingFinished: MusicApi.baseUrl = text
+                        background: Rectangle {
+                            radius: 10
+                            color: Qt.rgba(1, 1, 1, 0.9)
+                            border.color: apiBaseField.activeFocus ? Theme.accent : Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                            border.width: 1
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Text {
+                            text: "连发自检"
+                            color: Theme.text
+                            font.pixelSize: 12
+                        }
+                        Item { Layout.fillWidth: true }
+                        Repeater {
+                            model: [3, 5, 10]
+                            delegate: Rectangle {
+                                height: 30
+                                width: 44
+                                radius: 9
+                                color: Theme.chipBg
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "×" + modelData
+                                    color: Theme.sub
+                                    font.pixelSize: 11
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        debugLog.clear();
+                                        MusicApi.probeApi("347230", "netease", "320", modelData);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 96
+                        radius: 10
+                        color: Qt.rgba(0.97, 0.98, 1.0, 0.92)
+                        border.color: Theme.glassLine
+
+                        Flickable {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            clip: true
+                            flickableDirection: Flickable.VerticalFlick
+                            boundsBehavior: Flickable.StopAtBounds
+                            contentHeight: debugText.height
+                            Text {
+                                id: debugText
+                                width: parent.width
+                                text: debugLog.text.length ? debugLog.text : "点上面的按钮开始自检，结果会逐条显示在这里"
+                                color: Theme.sub
+                                font.pixelSize: 10
+                                font.family: "monospace"
+                                wrapMode: Text.WrapAnywhere
+                                lineHeight: 1.35
+                            }
+                        }
+                    }
+
+                    property string probeText: ""
+
+                    Connections {
+                        target: MusicApi
+                        function onProbeLine(text) {
+                            debugLog.text += text + "\n";
                         }
                     }
                 }
