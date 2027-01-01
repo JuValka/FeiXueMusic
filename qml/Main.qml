@@ -19,6 +19,13 @@ ApplicationWindow {
     property bool settingsOpen: false
     /* 上一次在根页面按返回的时间（毫秒），用于「再按一次返回桌面」 */
     property double lastBackMs: 0
+    /* 列表/设置页正在拖动：降低全屏模糊开销，保证跟手 */
+    property bool flickingNow: false
+    function setFlicking(on) {
+        if (flickingNow !== !!on)
+            flickingNow = !!on
+    }
+
     /* 正在退出：内容淡出后再真正 quit */
     property bool quitting: false
     Timer {
@@ -172,7 +179,7 @@ ApplicationWindow {
             blurEnabled: true
             /* 96 的全屏模糊在安卓上等于每帧重算一个超大核，滑动直接掉帧；
              * 36 + 下方的白色雾层视觉几乎无差，但帧率稳定得多 */
-            blurMax: 36
+            blurMax: root.flickingNow ? 12 : 36
             blur: 1.0
             saturation: -0.10
             brightness: 0.06

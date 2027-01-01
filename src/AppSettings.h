@@ -21,6 +21,8 @@ class AppSettings : public QObject
     Q_PROPERTY(bool blurBackground READ blurBackground WRITE setBlurBackground NOTIFY blurBackgroundChanged)
     /** 榜单/歌单每页条数（20 / 30 / 50） */
     Q_PROPERTY(int chartLimit READ chartLimit WRITE setChartLimit NOTIFY chartLimitChanged)
+    /** 版本号：编译期注入（CMakeLists 的 PROJECT_VERSION），关于页直接展示 */
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     /** 下载目录，空表示使用默认（App 私有音乐目录） */
     Q_PROPERTY(QString downloadDir READ downloadDir WRITE setDownloadDir NOTIFY downloadDirChanged)
     /** 默认下载音质：follow(跟随播放) / 128 / 192 / 320 / 999 */
@@ -46,6 +48,8 @@ public:
     QString searchSource() const { return m_searchSource; }
     QString apiBase() const { return m_apiBase; }
     qreal glassOpacity() const { return m_glassOpacity; }
+    QString appVersion() const;
+
     int chartLimit() const { return m_chartLimit; }
     void setChartLimit(int v);
 

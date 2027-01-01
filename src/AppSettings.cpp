@@ -96,6 +96,15 @@ void AppSettings::setGlassOpacity(qreal v)
     emit glassOpacityChanged();
 }
 
+QString AppSettings::appVersion() const
+{
+#ifdef FEIXUE_APP_VERSION
+    return QStringLiteral(FEIXUE_APP_VERSION);
+#else
+    return QStringLiteral("dev");
+#endif
+}
+
 void AppSettings::setChartLimit(int v)
 {
     if (v != 20 && v != 30 && v != 50)

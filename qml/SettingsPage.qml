@@ -115,9 +115,15 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         /* 触摸手感：默认 flickDeceleration=1500 在内容多时像“拖重物”，
          * 降低到 900 让惯性更长更跟手，同时抬高最大速度上限避免快速拨动失效 */
-        flickDeceleration: 900
-        maximumFlickVelocity: 3200
-        pixelAligned: true
+        flickDeceleration: 1350
+        maximumFlickVelocity: 4400
+        pressDelay: 0
+        pixelAligned: false
+        onMovingChanged: {
+            var w = page.Window.window
+            if (w && w.setFlicking)
+                w.setFlicking(moving)
+        }
         clip: true
         ScrollBar.vertical: ScrollBar {
             policy: ScrollBar.AsNeeded
@@ -1110,12 +1116,13 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Column {
-                            spacing: 2
-                            Text { text: "忽略 429（强制调用）"; color: Theme.text; font.pixelSize: 13 }
-                            Text { text: "429 后改用 POST → 再 GET+时间戳，最多重试 8 次"; color: Theme.faint; font.pixelSize: 10 }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "忽略 429（强制调用）"
+                            color: Theme.text
+                            font.pixelSize: 13
+                            elide: Text.ElideRight
                         }
-                        Item { Layout.fillWidth: true }
                         Rectangle {
                             width: 46
                             height: 26
@@ -1137,15 +1144,23 @@ Item {
                             }
                         }
                     }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "429 后改用 POST → 再 GET+时间戳，最多重试 60 次（间隔 800ms）"
+                        color: Theme.faint
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                    }
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Column {
-                            spacing: 2
-                            Text { text: "源站直连（绕过 CDN / Cloudflare）"; color: Theme.text; font.pixelSize: 13 }
-                            Text { text: "连源站 IP，Host / SNI 仍用域名；开启后不再经过边缘，429 自然消失"; color: Theme.faint; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "源站直连（绕过 CDN / Cloudflare）"
+                            color: Theme.text
+                            font.pixelSize: 13
+                            elide: Text.ElideRight
                         }
-                        Item { Layout.fillWidth: true }
                         Rectangle {
                             width: 46
                             height: 26
@@ -1166,6 +1181,13 @@ Item {
                                 onClicked: MusicApi.originDirect = !MusicApi.originDirect
                             }
                         }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "连源站 IP，Host / SNI 仍用域名；可绕开 CDN 边缘的 429，但源站自己故障（如 521）时无效"
+                        color: Theme.faint
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
 
                     TextField {
@@ -1319,7 +1341,7 @@ Item {
 
                     Text { text: "关于"; color: Theme.text; font.pixelSize: 15; font.bold: true }
                     Text {
-                        text: "飞雪音乐 v1.7.1（Qt 6.8.3 · "
+                        text: "飞雪音乐 v" + AppSettings.appVersion + "（Qt 6.8.3 · "
                               + (Qt.platform.os === "android" ? "Android"
                                  : Qt.platform.os === "windows" ? "Windows"
                                  : Qt.platform.os) + "）"
