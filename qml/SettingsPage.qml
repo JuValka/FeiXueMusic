@@ -1095,6 +1095,72 @@ Item {
                         }
                     }
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Column {
+                            spacing: 2
+                            Text { text: "源站直连（绕过 CDN / Cloudflare）"; color: Theme.text; font.pixelSize: 13 }
+                            Text { text: "连源站 IP，Host / SNI 仍用域名；开启后不再经过边缘，429 自然消失"; color: Theme.faint; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            width: 46
+                            height: 26
+                            radius: 13
+                            color: MusicApi.originDirect ? Theme.accent : Theme.line
+
+                            Rectangle {
+                                x: MusicApi.originDirect ? parent.width - width - 3 : 3
+                                y: 3
+                                width: 20
+                                height: 20
+                                radius: 10
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 120 } }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: MusicApi.originDirect = !MusicApi.originDirect
+                            }
+                        }
+                    }
+
+                    TextField {
+                        Layout.fillWidth: true
+                        height: 38
+                        placeholderText: "源站地址，例如 1.2.3.4 或 1.2.3.4:8443"
+                        text: MusicApi.originAddress
+                        color: Theme.text
+                        font.pixelSize: 12
+                        leftPadding: 12
+                        selectByMouse: true
+                        onEditingFinished: MusicApi.originAddress = text
+                        background: Rectangle {
+                            radius: 10
+                            color: Qt.rgba(1, 1, 1, 0.9)
+                            border.color: Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                            border.width: 1
+                        }
+                    }
+
+                    TextField {
+                        Layout.fillWidth: true
+                        height: 38
+                        placeholderText: "Host / SNI 域名（留空则用接口基址的域名）"
+                        text: MusicApi.originHost
+                        color: Theme.text
+                        font.pixelSize: 12
+                        leftPadding: 12
+                        selectByMouse: true
+                        onEditingFinished: MusicApi.originHost = text
+                        background: Rectangle {
+                            radius: 10
+                            color: Qt.rgba(1, 1, 1, 0.9)
+                            border.color: Qt.rgba(0.60, 0.68, 0.83, 0.55)
+                            border.width: 1
+                        }
+                    }
+
                     Text {
                         text: "接口基址（改完立即生效，留空恢复默认）"
                         color: Theme.sub

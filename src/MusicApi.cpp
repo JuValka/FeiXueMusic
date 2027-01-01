@@ -1,4 +1,5 @@
 #include "MusicApi.h"
+#include "OriginSocket.h"
 
 #include <QNetworkRequest>
 #include <QUrlQuery>
@@ -119,6 +120,9 @@ MusicApi::MusicApi(QObject *parent)
     loadDiskCache();
 
     m_ignore429 = QSettings().value(QStringLiteral("api/ignore429"), false).toBool();
+    m_originDirect = QSettings().value(QStringLiteral("api/originDirect"), false).toBool();
+    m_originAddress = QSettings().value(QStringLiteral("api/originAddress")).toString().trimmed();
+    m_originHost = QSettings().value(QStringLiteral("api/originHost")).toString().trimmed();
     {
         /* 和 AppSettings 共用 api/base 这一份配置，避免两个键互相打架 */
         const QString saved = QSettings().value(QStringLiteral("api/base")).toString().trimmed();
@@ -171,6 +175,37 @@ MusicApi::~MusicApi()
     }
 }
 
+void MusicApi::setOriginDirect(bool on)
+{
+    if (m_originDirect == on)
+        return;
+    m_originDirect = on;
+    QSettings().setValue(QStringLiteral("api/originDirect"), on);
+    qWarning() << "[MusicApi] 源站直连" << (on ? "开启（绕过 CDN 边缘）" : "关闭");
+    emit originDirectChanged();
+    pump();
+}
+
+void MusicApi::setOriginAddress(const QString &v)
+{
+    const QString t = v.trimmed();
+    if (t == m_originAddress)
+        return;
+    m_originAddress = t;
+    QSettings().setValue(QStringLiteral("api/originAddress"), t);
+    emit originAddressChanged();
+}
+
+void MusicApi::setOriginHost(const QString &v)
+{
+    const QString t = v.trimmed();
+    if (t == m_originHost)
+        return;
+    m_originHost = t;
+    QSettings().setValue(QStringLiteral("api/originHost"), t);
+    emit originHostChanged();
+}
+
 void MusicApi::probeApi(const QString &songId, const QString &source,
                         const QString &quality, int count)
 {
@@ -197,6 +232,45 @@ void MusicApi::probeApi(const QString &songId, const QString &source,
 
         auto *timer = new QElapsedTimer;
         timer->start();
+
+        if (m_originDirect && !m_originAddress.isEmpty()) {
+            /* 自检也走源站直连，这样比较「边缘 vs 源站」两个结果最直观 */
+            QString addr = m_originAddress;
+            int port = (u.scheme() == QLatin1String("https")) ? 443 : 80;
+            const int colon = addr.lastIndexOf(QLatin1Char(':'));
+            if (colon > 0 && !addr.contains(QLatin1Char(']'))) {
+                bool okp = false;
+                const int pv = addr.mid(colon + 1).toInt(&okp);
+                if (okp) {
+                    port = pv;
+                    addr = addr.left(colon);
+                }
+            }
+            const QString domain = m_originHost.isEmpty() ? u.host() : m_originHost;
+            QString hostHeader = domain;
+            if ((u.scheme() == QLatin1String("https") && port != 443)
+                || (u.scheme() != QLatin1String("https") && port != 80))
+                hostHeader += QStringLiteral(":%1").arg(port);
+            auto *os = new OriginSocket(u, "GET", QByteArray(), addr, quint16(port),
+                                        u.scheme() == QLatin1String("https"), domain, hostHeader,
+                                        20000, this);
+            const int idx0 = i + 1;
+            connect(os, &OriginSocket::done, this, [this, timer, idx0](const OriginSocket::Reply &r) {
+                const qint64 ms = timer->elapsed();
+                delete timer;
+                const QString snippet = QString::fromUtf8(r.body.left(160)).simplified();
+                const QString lineText = QStringLiteral("#%1  源站直连  HTTP %2  %3ms  %4")
+                                             .arg(idx0)
+                                             .arg(r.status ? QString::number(r.status) : r.errorString)
+                                             .arg(ms)
+                                             .arg(snippet);
+                qInfo().noquote() << "[Probe]" << lineText;
+                emit probeLine(lineText);
+            });
+            os->start();
+            continue;
+        }
+
         auto *reply = nam->get(nr);
         const int idx = i + 1;
         nam->setProperty("probeCount", count);
@@ -476,14 +550,74 @@ void MusicApi::pump()
             q.addQueryItem(QStringLiteral("_fx"), QString::number(req.cacheBust));
             sendUrl.setQuery(q);
         }
+        // 超时：url 需要现场回源取链（10~18s），榜单/搜索是慢接口
+        const bool bulk = (req.kind == QStringLiteral("search") || req.kind == QStringLiteral("playlist")
+                           || req.kind == QStringLiteral("search_alt"));
+        const int timeoutMs = req.kind == QStringLiteral("url") ? 35000 : (bulk ? kTimeoutBulk : 20000);
+
+        if (m_originDirect && !m_originAddress.isEmpty()) {
+            /* ---- 源站直连：连 IP，Host/SNI 用域名 ---- */
+            QString addr = m_originAddress;
+            int port = (req.url.scheme() == QLatin1String("https")) ? 443 : 80;
+            const int colon = addr.lastIndexOf(QLatin1Char(':'));
+            if (colon > 0 && !addr.contains(QLatin1Char(']'))) {
+                bool ok = false;
+                const int p = addr.mid(colon + 1).toInt(&ok);
+                if (ok) {
+                    port = p;
+                    addr = addr.left(colon);
+                }
+            }
+            const QString domain = m_originHost.isEmpty() ? req.url.host() : m_originHost;
+            QString hostHeader = domain;
+            if ((req.url.scheme() == QLatin1String("https") && port != 443)
+                || (req.url.scheme() != QLatin1String("https") && port != 80))
+                hostHeader += QStringLiteral(":%1").arg(port);
+
+            QUrl target = sendUrl;
+            QByteArray method = "GET";
+            QByteArray bodyBytes;
+            if (req.post) {
+                method = "POST";
+                for (const auto &item : QUrlQuery(target).queryItems(QUrl::FullyEncoded))
+                    bodyBytes += item.first.toUtf8() + "=" + item.second.toUtf8() + "&";
+                target.setQuery(QString());
+            }
+
+            auto *os = new OriginSocket(target, method, bodyBytes, addr, quint16(port),
+                                        req.url.scheme() == QLatin1String("https"),
+                                        domain, hostHeader, timeoutMs, this);
+            const QString kind = req.kind;
+            const QString key = req.key;
+            const QString cacheKey = req.cacheKey;
+            const int attempt = req.attempt;
+            const bool nocache = req.nocache;
+            const QUrl origUrl = req.url;
+            connect(os, &OriginSocket::done, this, [this, kind, key, cacheKey, attempt, nocache, origUrl]
+                    (const OriginSocket::Reply &r) {
+                --m_active;
+                auto hdr = [&r](const QByteArray &name) {
+                    for (const auto &h : r.headers)
+                        if (h.first == name)
+                            return h.second;
+                    return QByteArray();
+                };
+                const int netErr = r.networkError && r.status == 0 ? int(QNetworkReply::TimeoutError) : 0;
+                processReply(kind, key, cacheKey, attempt, nocache, origUrl, r.status, r.body,
+                             hdr("retry-after"), hdr("cf-ray"), hdr("server"), hdr("cf-mitigated"),
+                             netErr, r.errorString);
+                pump();
+            });
+            ++m_active;
+            os->start();
+            continue;
+        }
+
         QNetworkRequest nr(sendUrl);
         nr.setHeader(QNetworkRequest::UserAgentHeader,
                      QStringLiteral("SolaraQt/1.0 (Qt; Android)"));
         nr.setRawHeader("Accept", "application/json");
-        // 直链接口上游要现场回源取链，通常 10~18s，给足超时避免误判失败
-        const bool bulk = (req.kind == QStringLiteral("search") || req.kind == QStringLiteral("playlist")
-                           || req.kind == QStringLiteral("search_alt"));
-        nr.setTransferTimeout(req.kind == QStringLiteral("url") ? 35000 : (bulk ? kTimeoutBulk : 20000));
+        nr.setTransferTimeout(timeoutMs);
 
         QNetworkReply *reply = nullptr;
         if (req.post) {
@@ -515,19 +649,32 @@ void MusicApi::handleReply(QNetworkReply *reply)
 {
     reply->deleteLater();
     --m_active;
+    const QByteArray body = reply->readAll();
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    /* 有 HTTP 状态码时，网络层错误（如 4xx 带来的 ContentAccessDenied）不算“网络故障” */
+    const int netErr = status > 0 ? int(QNetworkReply::NoError) : int(reply->error());
+    processReply(reply->property("kind").toString(),
+                 reply->property("key").toString(),
+                 reply->property("cacheKey").toString(),
+                 reply->property("attempt").toInt(),
+                 reply->property("nocache").toBool(),
+                 QUrl(reply->property("url").toString()),
+                 status, body,
+                 reply->rawHeader("Retry-After"), reply->rawHeader("cf-ray"),
+                 reply->rawHeader("server"), reply->rawHeader("cf-mitigated"),
+                 netErr, reply->errorString());
+}
 
-    const QString kind = reply->property("kind").toString();
-    const QString key = reply->property("key").toString();
-    const QString cacheKey = reply->property("cacheKey").toString();
-    const int attempt = reply->property("attempt").toInt();
-    const bool nocache = reply->property("nocache").toBool();
-    const QUrl url(reply->property("url").toString());
+void MusicApi::processReply(const QString &kind, const QString &key, const QString &cacheKey,
+                            int attempt, bool nocache, const QUrl &url,
+                            int status, const QByteArray &body,
+                            const QByteArray &retryAfterHdr, const QByteArray &cfRayHdr,
+                            const QByteArray &serverHdr, const QByteArray &mitigatedHdr,
+                            int netErr, const QString &errorString)
+{
+    const bool httpOk = (status >= 200 && status < 300);
     if (!cacheKey.isEmpty())
         m_inflight.remove(cacheKey);
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    const bool httpOk = (status >= 200 && status < 300);
     /* 429 / 1015 才是「你打太快」（按 IP 计，必须全局降频）；
      * 503 是源站自己的过载/抖动（实测连发 6 个就冒 2 个，静默一下就恢复），
      * 混进限流处理会让榜单和搜索被冻结好几分钟——这才是「榜单加载不出来」的真因。 */
@@ -541,15 +688,15 @@ void MusicApi::handleReply(QNetworkReply *reply)
     const bool originDown = isOriginDownStatus(status);
     const bool serverErr = (status >= 500);
     const bool retryable = (rateLimited || serverErr
-                            || reply->error() == QNetworkReply::TimeoutError
-                            || reply->error() == QNetworkReply::TemporaryNetworkFailureError
-                            || reply->error() == QNetworkReply::NetworkSessionFailedError);
+                            || netErr == QNetworkReply::TimeoutError
+                            || netErr == QNetworkReply::TemporaryNetworkFailureError
+                            || netErr == QNetworkReply::NetworkSessionFailedError);
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
 
     /* 上游给出的 Retry-After（秒）：有就严格照做，这是最不容易再撞限流的做法 */
     int retryAfterSec = 0;
     if (!httpOk) {
-        const QByteArray ra = reply->rawHeader("Retry-After").trimmed();
+        const QByteArray ra = retryAfterHdr.trimmed();
         if (!ra.isEmpty()) {
             bool ok = false;
             const int v = ra.toInt(&ok);
@@ -558,7 +705,7 @@ void MusicApi::handleReply(QNetworkReply *reply)
         }
     }
 
-    if (!httpOk || reply->error() != QNetworkReply::NoError) {
+    if (!httpOk || netErr != QNetworkReply::NoError) {
         if (throttled || unstable || serverErr) {
             /* 冷却时长：优先 Retry-After，其次按错误性质分档退避
              *   - 429 / 1015：打太快了，8s 起，并冻结整个出口；
@@ -632,10 +779,10 @@ void MusicApi::handleReply(QNetworkReply *reply)
                 again.cacheBust = (attempt == 0) ? 0 : QDateTime::currentMSecsSinceEpoch() % 1000000;
                 /* 把这次 429 的来源线索一起抛出来：cf-ray / server 头能区分
                  * 「Cloudflare 拦的」还是「你自己的服务端返的」，这是顺着查的第一步 */
-                const QString cfRay = QString::fromLatin1(reply->rawHeader("cf-ray"));
-                const QString server = QString::fromLatin1(reply->rawHeader("server"));
-                const QString via = QString::fromLatin1(reply->rawHeader("via"));
-                const QString mitigated = QString::fromLatin1(reply->rawHeader("cf-mitigated"));
+                const QString cfRay = QString::fromLatin1(cfRayHdr);
+                const QString server = QString::fromLatin1(serverHdr);
+                const QString via;   // via 头不影响判断，省略
+                const QString mitigated = QString::fromLatin1(mitigatedHdr);
                 const QString bodyHint = QString::fromUtf8(body.left(80)).simplified();
                 const QString detail = QStringLiteral("[429] %1 attempt %2/%3  retryAfter=%4  server=%5  cf-ray=%6 %7 %8 body=%9")
                                            .arg(kind)
@@ -671,7 +818,7 @@ void MusicApi::handleReply(QNetworkReply *reply)
 
         QString reason;
         if (rateLimited || serverErr) {
-            const QString code = status > 0 ? QString::number(status) : reply->errorString();
+            const QString code = status > 0 ? QString::number(status) : errorString;
             /* 前缀统一带「上游暂时不可用」，上层（PlayerController）据此走延迟自动重试 */
             if (unstable && !originDown && !throttled)
                 reason = QStringLiteral("上游暂时不可用（源站繁忙 HTTP %1），稍后自动重试").arg(code);
@@ -682,7 +829,7 @@ void MusicApi::handleReply(QNetworkReply *reply)
             else
                 reason = QStringLiteral("上游暂时不可用（HTTP %1），稍后自动重试").arg(code);
         } else {
-            reason = reply->errorString();
+            reason = errorString;
         }
         qWarning() << "[MusicApi]" << kind << "failed, HTTP" << status << reason
                    << "retryable" << retryable << "attempt" << attempt;
@@ -728,7 +875,7 @@ void MusicApi::handleReply(QNetworkReply *reply)
 
         emit probeLine(QStringLiteral("[失败] %1 attempt %2  HTTP %3  %4")
                            .arg(kind).arg(attempt + 1)
-                           .arg(status > 0 ? QString::number(status) : reply->errorString())
+                           .arg(status > 0 ? QString::number(status) : errorString)
                            .arg(reason));
         if (kind == QLatin1String("url")) {
             emit urlFailed(key, reason);

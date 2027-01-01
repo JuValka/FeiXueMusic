@@ -41,6 +41,17 @@ public:
     bool ignore429() const { return m_ignore429; }
     void setIgnore429(bool on);
 
+    /** 源站直连：连「IP:端口」但 Host / SNI / 证书校验仍用域名，绕过 CDN 边缘（含 CF 的 429）。 */
+    Q_PROPERTY(bool originDirect READ originDirect WRITE setOriginDirect NOTIFY originDirectChanged)
+    Q_PROPERTY(QString originAddress READ originAddress WRITE setOriginAddress NOTIFY originAddressChanged)
+    Q_PROPERTY(QString originHost READ originHost WRITE setOriginHost NOTIFY originHostChanged)
+    bool originDirect() const { return m_originDirect; }
+    void setOriginDirect(bool on);
+    QString originAddress() const { return m_originAddress; }
+    void setOriginAddress(const QString &v);
+    QString originHost() const { return m_originHost; }
+    void setOriginHost(const QString &v);
+
     Q_INVOKABLE void search(const QString &keyword, const QString &source,
                             int count = 20, int page = 1);
     Q_INVOKABLE void loadPlaylist(const QString &playlistId, int limit = 20);
@@ -65,6 +76,9 @@ public:
 signals:
     void baseUrlChanged();
     void ignore429Changed();
+    void originDirectChanged();
+    void originAddressChanged();
+    void originHostChanged();
     /** 自检单行结果（状态码 / 耗时 / 响应片段 / 是否走了 POST） */
     void probeLine(const QString &text);
     void searchFinished(const QVariantList &songs);
@@ -100,6 +114,13 @@ private:
     void enqueue(const Request &req);
     void pump();
     void handleReply(QNetworkReply *reply);
+    /** 统一的结果处理（QNAM 与源站直连共用，避免两条路径的限流/重试逻辑分叉） */
+    void processReply(const QString &kind, const QString &key, const QString &cacheKey,
+                      int attempt, bool nocache, const QUrl &url,
+                      int status, const QByteArray &body,
+                      const QByteArray &retryAfterHdr, const QByteArray &cfRayHdr,
+                      const QByteArray &serverHdr, const QByteArray &mitigatedHdr,
+                      int netErr, const QString &errorString);
 
     /** 队列优先级：数字越小越先拿到令牌，直链优先保证「点下去能尽快出声」 */
     static int priorityOf(const QString &kind);
@@ -147,4 +168,8 @@ private:
     bool m_ignore429 = false;
     /** FEIXUE_API_BASE 是否已锁定接口地址（联调时不让界面覆盖） */
     bool m_envLocked = false;
+    /* 源站直连：m_originAddress 形如 1.2.3.4 或 1.2.3.4:8443 */
+    bool m_originDirect = false;
+    QString m_originAddress;
+    QString m_originHost;
 };

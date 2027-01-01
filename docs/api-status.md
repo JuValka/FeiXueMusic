@@ -129,3 +129,31 @@ SRV POST body: types=url&br=320&id=347230&source=netease&              200
 ```
 
 关闭开关即恢复正式行为：429 按 `Retry-After` 全局限频 + 指数退避。
+
+---
+
+## 七、源站直连（绕过 CDN / Cloudflare 边缘）
+
+CF 返回的 429 是边缘节点给的，客户端再怎么重试都拿不到 200。要「强行绕过」，唯一合规有效的做法是**越过边缘直连源站**：连接目标换成源站 IP，但 `Host` 头、TLS SNI、证书校验名仍然是域名。
+
+设置页「接口调试」：
+
+- **源站直连**开关（`QSettings: api/originDirect`）
+- **源站地址**（`api/originAddress`）：`1.2.3.4` 或 `1.2.3.4:8443`
+- **Host / SNI 域名**（`api/originHost`）：留空则取接口基址的域名
+
+实现要点（`src/OriginSocket.{h,cpp}`）：
+
+- 自己拼 HTTP/1.1（`GET/POST + Host: 域名 + Connection: close`），支持 `Content-Length` 与 `chunked`
+- https 先建 TCP，再 `startClientEncryption()`，并用 `setPeerVerifyName(域名)` 让证书仍按域名校验——**没有关掉 TLS 校验**
+- 和正常请求共用同一套 `processReply()`（重试 / 熔断 / 缓存 / 429 处理完全一致），不会出现两套逻辑分叉
+- 自检按钮在直连模式下也走源站，方便对比「边缘 vs 源站」两个结果
+
+验证（本地 mock，`baseUrl=https://api.example-origin.test/api.php`，源站 `127.0.0.1:18093`）：
+
+```
+REQ GET Host= api.example-origin.test:18093 path= /api.php?types=url&br=320&id=347230&source=netease
+→ 200 {"url": ...}   # 域名解析失败也能出声，说明确实连的是 IP、用的是域名 Host
+```
+
+注意：如果源站只接受 `https` 且证书不覆盖该域名，直连会因证书校验失败而报错——这时把证书补成域名证书（或换成源站自己的域名）即可，不建议关校验。
