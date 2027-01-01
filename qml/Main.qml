@@ -17,6 +17,8 @@ ApplicationWindow {
     /* 0 = 首页（推荐 + 榜单） / 1 = 播放页（不占底栏） / 2 = 我的页 */
     property int page: 0
     property bool settingsOpen: false
+    /* 上一次在根页面按返回的时间（毫秒），用于「再按一次返回桌面」 */
+    property double lastBackMs: 0
 
     /* 播放页进入 / 退出进度：驱动淡入 + 上移 + 轻微缩放 */
     property real playProg: root.page === 1 ? 1 : 0
@@ -100,7 +102,16 @@ ApplicationWindow {
             root.page = 0;
             return true;
         }
-        return false;
+        /* 已经在根页面：第一次给提示，2 秒内再按才真的退出（避免误触直接回桌面） */
+        var now = Date.now();
+        if (now - root.lastBackMs < 2000) {
+            root.lastBackMs = 0;
+            Qt.quit();
+            return true;
+        }
+        root.lastBackMs = now;
+        root.showToast("再按一次返回桌面");
+        return true;
     }
 
     /* ---------------- 背景：封面浓雾 + 冷调雾蓝 ---------------- */
@@ -246,7 +257,9 @@ ApplicationWindow {
     Connections {
         target: BackKey
         function onBackPressed() {
-            BackKey.setHandled(root.handleBack());
+            /* 注意：BackKey.handled 是 Q_PROPERTY，必须在 QML 里用赋值语法，
+             * 直接调 setHandled() 会 TypeError，导致事件被当“没人处理”而退回桌面 */
+            BackKey.handled = root.handleBack();
         }
     }
 

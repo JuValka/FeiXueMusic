@@ -10,6 +10,7 @@
 #include <QFont>
 #include <QStandardPaths>
 #include <QFile>
+#include <QDateTime>
 
 #include "MusicApi.h"
 #include "PlayerController.h"
@@ -107,11 +108,26 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_ANDROID
     if (!engine.rootObjects().isEmpty()) {
         if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
-            QObject::connect(win, &QQuickWindow::frameSwapped, win,
-                             []() { QTimer::singleShot(900, &SystemBar::dismissNativeSplash); },
-                             static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+            /* 撤启动页的时机：至少画过 3 帧、且不早于 650ms。
+             * 只等 1 帧时，那帧常常是还没画出内容的空场景，撤掉启动页就会露出白底。 */
+            struct SplashGate {
+                int frames = 0;
+                qint64 startMs = QDateTime::currentMSecsSinceEpoch();
+                bool done = false;
+            };
+            auto *gate = new SplashGate;
+            QObject::connect(win, &QQuickWindow::frameSwapped, win, [gate]() {
+                if (gate->done)
+                    return;
+                ++gate->frames;
+                const qint64 age = QDateTime::currentMSecsSinceEpoch() - gate->startMs;
+                if (gate->frames >= 3 && age >= 650) {
+                    gate->done = true;
+                    SystemBar::dismissNativeSplash();
+                }
+            }, Qt::QueuedConnection);
             // 兜底：首帧异常时也不会一直卡在启动页
-            QTimer::singleShot(2600, &SystemBar::dismissNativeSplash);
+            QTimer::singleShot(2600, []() { SystemBar::dismissNativeSplash(); });
         }
     }
 #endif
