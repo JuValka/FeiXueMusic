@@ -46,6 +46,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 关键：让 QtThread 在 Activit 不可见时不被挂起。
+                 默认 Qt 在 onStop() 会 suspend Qt 主事件循环，于是后台时定时器、队列信号、
+                 QMediaPlayer::pause() 全部停摆，只有切回前台才一起执行 —— 表现为
+                 「后台不自动切歌、系统播放控制键按了没反应」。 -->
+            <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
+
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="-- %%INSERT_APP_LIB_NAME%% --" />

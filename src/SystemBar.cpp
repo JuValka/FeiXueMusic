@@ -122,6 +122,9 @@ void SystemBar::apply(const QColor &statusColor, const QColor &navColor)
 
 void SystemBar::refreshBars(QObject *window, int band)
 {
+    /* 后台（Activity 不可见）时不要抓帧：Surface 已不可用，grab 可能卡住或崩 */
+    if (QGuiApplication::applicationState() != Qt::ApplicationActive)
+        return;
     auto *win = qobject_cast<QQuickWindow *>(window);
     if (!win)
         return;

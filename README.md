@@ -14,9 +14,9 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.8.9-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
-| Windows | `FeiXueMusic-1.8.9-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.8.9-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.9.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
+| Windows | `FeiXueMusic-1.9.0-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.9.0-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 产物名与 [`CMakeLists.txt`](CMakeLists.txt) 里的 `PROJECT_VERSION` 一致；版本号同时决定 Release tag（`v<版本>`）、APK 的 `versionName` / `versionCode`，以及程序内「关于」页显示的版本。
 
@@ -113,6 +113,7 @@
 ## 八·五、Android 系统集成
 
 - **注册到系统播放器**：`android/src/com/lkii/solara/MediaSessionService.java` 用平台 `MediaSession` + `Notification.MediaStyle` 把「正在播放」交给系统，锁屏 / 通知栏 / 蓝牙耳机按键都能控制；C++ 侧 `src/MediaSession.*` 通过 JNI 推状态、收按键
+- **后台事件循环不停**：`android.app.background_running=true`（等价 `QT_BLOCK_EVENT_LOOPS_WHEN_SUSPENDED=0`），否则 Qt 在 `onStop()` 挂起 QtThread，后台切歌与控制键全部失效；配合关闭后台抓帧，避免 Surface 不可用时崩溃
 - **不会被后台冻结**：同一服务以 `foregroundServiceType="mediaPlayback"` 常驻前台（Android 14 需要 `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限，且 `startForeground` **必须带 type**，否则服务会崩、进程掉出前台被冻结）；播放期间另持一朵 `PARTIAL_WAKE_LOCK`，息屏 / Doze 也不挂起 CPU
 - **退到后台继续播**：首页第二次返回键走 `moveTaskToBack`（`SystemBar::moveToBackground()`），只把 Task 挪到后台、不 finish Activity，Qt 事件循环与前台服务都活着，音乐不中断；回到前台仍是原页面状态
 - **下载目录**：设置里「选择文件夹」调系统目录选择器；选到 SAF 目录（`content://`）时先下到缓存再经 `StorageHelper` 用 `DocumentsContract` 写入，不需要额外存储权限
@@ -202,8 +203,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.8.9-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.8.9-arm64-v8a.apk
+  --out FeiXueMusic-1.9.0-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.0-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -234,6 +235,11 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.8.8-win64
 6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
 
 ## 十二·五、更新日志
+
+### 1.9.0
+
+- **真正修复「后台不自动切歌 / 系统播放控制键按了没反应，切回前台才生效」**：Qt 在 `Activity.onStop()` 时默认会挂起 QtThread（官方文档：*The QtThread is suspended at this point*），后台期间定时器、队列信号、`QMediaPlayer::pause()` 全部停摆，而音频线程照常出声。Manifest 加 `android.app.background_running=true`（等价 `QT_BLOCK_EVENT_LOOPS_WHEN_SUSPENDED=0`），保持 Qt 事件循环在后台继续跑
+- 后台不抓窗口帧（`SystemBar::refreshBars` 在非 Active 状态直接返回），避免 Surface 不可用时 `grabWindow()` 卡住或崩溃
 
 ### 1.8.9
 
