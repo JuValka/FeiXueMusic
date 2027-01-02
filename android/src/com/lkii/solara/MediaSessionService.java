@@ -7,11 +7,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 /**
  * 把播放状态注册到系统（锁屏 / 通知栏 / 蓝牙耳机按键），并用前台服务避免进程被冻结。
@@ -31,6 +33,8 @@ public class MediaSessionService extends Service
 
     private static MediaSession sSession;
     private static Context sCtx;
+    /** 播放期间持有，避免息屏 / Doze 把 CPU 挂起导致播放与按键回调停摆 */
+    private static PowerManager.WakeLock sWakeLock;
 
     private static String sTitle = "";
     private static String sArtist = "";
@@ -69,8 +73,48 @@ public class MediaSessionService extends Service
         else if (ACTION_PAUSE.equals(action)) nativeCommand("pause", 0);
         else if (ACTION_NEXT.equals(action)) nativeCommand("next", 0);
         else if (ACTION_PREV.equals(action)) nativeCommand("prev", 0);
-        startForeground(NOTIF_ID, buildNotification());
+        goForeground();
         return START_STICKY;
+    }
+
+    /**
+     * 进入前台。Android 10+ 传 type，Android 14（API 34）起只要 Manifest 里声明了
+     * foregroundServiceType 就必须带 type，否则抛 MissingForegroundServiceTypeException，
+     * 服务直接崩 —— 进程随即掉出前台、被系统冻结，表现就是「后台切歌不自动播、系统控制键没反应」。
+     */
+    private void goForeground()
+    {
+        Notification n = buildNotification();
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(NOTIF_ID, n);
+            }
+        } catch (Throwable t) {
+            // 老 ROM 不认识 type 参数时会抛异常，退回两参版本
+            try {
+                startForeground(NOTIF_ID, n);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void setWakeLock(boolean on)
+    {
+        Context c = sCtx;
+        if (c == null) return;
+        if (on) {
+            if (sWakeLock == null) {
+                PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+                if (pm == null) return;
+                sWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FeiXueMusic:playback");
+                sWakeLock.setReferenceCounted(false);
+            }
+            if (!sWakeLock.isHeld()) sWakeLock.acquire();
+        } else if (sWakeLock != null && sWakeLock.isHeld()) {
+            sWakeLock.release();
+        }
     }
 
     @Override
@@ -79,6 +123,7 @@ public class MediaSessionService extends Service
     @Override
     public void onDestroy()
     {
+        setWakeLock(false);
         if (sSession != null) {
             sSession.setActive(false);
             sSession.release();
@@ -125,6 +170,7 @@ public class MediaSessionService extends Service
             .setState(state, sPosition, sPlaying ? 1.0f : 0.0f)
             .build());
         sSession.setActive(true);
+        setWakeLock(sPlaying);
 
         // 前台通知同步刷新
         if (sCtx != null) {

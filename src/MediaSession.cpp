@@ -2,6 +2,7 @@
 
 #include "PlayerController.h"
 
+#include <QMetaObject>
 #include <QTimer>
 
 #ifdef Q_OS_ANDROID
@@ -25,7 +26,12 @@ Java_com_lkii_solara_MediaSessionService_nativeCommand(JNIEnv *env, jclass,
     const QString c = QString::fromUtf8(utf ? utf : "");
     if (utf)
         env->ReleaseStringUTFChars(cmd, utf);
-    emit g_media->command(c, static_cast<qint64>(arg));
+    /* 这里跑在 Java 线程（不是 Qt 主线程），必须显式排到对象所属线程再发信号，
+     * 否则信号可能在错误的线程被投递，后台按暂停/下一首会“没反应，切回前台才生效”。 */
+    MediaSession *self = g_media;
+    const qint64 a = static_cast<qint64>(arg);
+    QMetaObject::invokeMethod(self, [self, c, a]() { emit self->command(c, a); },
+                              Qt::QueuedConnection);
 }
 #endif
 
@@ -70,6 +76,7 @@ void MediaSession::attach(PlayerController *player)
     tick->setInterval(1000);
     connect(tick, &QTimer::timeout, this, [this]() { pushState(); });
     tick->start();
+    pushState();   // 尽早把前台服务拉起来，避免进入后台才第一次 start
 }
 
 void MediaSession::ensureService()

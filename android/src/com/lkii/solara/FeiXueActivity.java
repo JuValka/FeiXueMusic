@@ -1,6 +1,9 @@
 package com.lkii.solara;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -41,6 +44,14 @@ public class FeiXueActivity extends QtActivity {
         }
 
         ensureSplash();
+        requestNotificationPermission();
+    }
+
+    /** Android 13+ 需要 POST_NOTIFICATIONS 才能显示媒体通知（通知栏 / 锁屏上的播放控制就靠它） */
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 4701);
     }
 
     /** 挂启动页；root 视图还没就绪时稍后重试，避免“启动页没盖上、先露出空白帧” */

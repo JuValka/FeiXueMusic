@@ -86,7 +86,7 @@ int main(int argc, char *argv[])
                          } else if (cmd == QLatin1String("seek")) {
                              QMetaObject::invokeMethod(&player, "seek", Q_ARG(qint64, arg));
                          }
-                     });
+                     }, Qt::QueuedConnection);
     engine.rootContext()->setContextProperty(QStringLiteral("AppSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("MusicApi"), &api);
     engine.rootContext()->setContextProperty(QStringLiteral("Library"), &library);

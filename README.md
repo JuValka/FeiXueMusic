@@ -14,9 +14,9 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.8.8-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
-| Windows | `FeiXueMusic-1.8.8-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.8.8-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.8.9-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
+| Windows | `FeiXueMusic-1.8.9-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.8.9-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 产物名与 [`CMakeLists.txt`](CMakeLists.txt) 里的 `PROJECT_VERSION` 一致；版本号同时决定 Release tag（`v<版本>`）、APK 的 `versionName` / `versionCode`，以及程序内「关于」页显示的版本。
 
@@ -113,7 +113,7 @@
 ## 八·五、Android 系统集成
 
 - **注册到系统播放器**：`android/src/com/lkii/solara/MediaSessionService.java` 用平台 `MediaSession` + `Notification.MediaStyle` 把「正在播放」交给系统，锁屏 / 通知栏 / 蓝牙耳机按键都能控制；C++ 侧 `src/MediaSession.*` 通过 JNI 推状态、收按键
-- **不会被后台冻结**：同一服务以 `foregroundServiceType="mediaPlayback"` 常驻前台（Android 14 需要 `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限，已在 Manifest 声明）
+- **不会被后台冻结**：同一服务以 `foregroundServiceType="mediaPlayback"` 常驻前台（Android 14 需要 `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限，且 `startForeground` **必须带 type**，否则服务会崩、进程掉出前台被冻结）；播放期间另持一朵 `PARTIAL_WAKE_LOCK`，息屏 / Doze 也不挂起 CPU
 - **退到后台继续播**：首页第二次返回键走 `moveTaskToBack`（`SystemBar::moveToBackground()`），只把 Task 挪到后台、不 finish Activity，Qt 事件循环与前台服务都活着，音乐不中断；回到前台仍是原页面状态
 - **下载目录**：设置里「选择文件夹」调系统目录选择器；选到 SAF 目录（`content://`）时先下到缓存再经 `StorageHelper` 用 `DocumentsContract` 写入，不需要额外存储权限
 
@@ -202,8 +202,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.8.8-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.8.8-arm64-v8a.apk
+  --out FeiXueMusic-1.8.9-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.8.9-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -234,6 +234,13 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.8.8-win64
 6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
 
 ## 十二·五、更新日志
+
+### 1.8.9
+
+- 修复**后台不自动切下一首 / 系统播放控制键在后台无效**：前台服务在 Android 14 上用两参 `startForeground` 会抛 `MissingForegroundServiceTypeException`，服务崩掉后进程随即掉出前台被冻结。改为带 `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK` 调用并加 try/catch 兜底
+- 播放期间持有 `PARTIAL_WAKE_LOCK`，息屏 / Doze 不再挂起 CPU
+- 系统控制键改走 `Qt::QueuedConnection` 投递到 Qt 主线程（JNI 回调来自 Java 线程，之前可能投递错线程导致“切回前台才生效”）
+- Android 13+ 首次启动申请 `POST_NOTIFICATIONS`，媒体通知与锁屏控制才能显示
 
 ### 1.8.8
 
