@@ -15,6 +15,19 @@ Drawer {
      * 表现为「划一下只动一点点」。关闭后用列表自身的滑动 + 右上角关闭按钮 */
     interactive: false
 
+    /* 点抽屉外面也要能关：显式声明关闭策略，并且自己画遮罩、自己接收点击，
+     * 不依赖平台对「按外部关闭」的处理（之前只有点 × 和返回键才关得掉） */
+    closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnReleaseOutside | Popup.CloseOnEscape
+
+    Overlay.modal: Rectangle {
+        color: Qt.rgba(0.04, 0.08, 0.15, 0.30)
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: drawer.close()
+        }
+    }
+
     background: Rectangle {
         y: -28
         width: parent.width

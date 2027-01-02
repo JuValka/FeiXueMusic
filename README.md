@@ -14,9 +14,9 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.9.0-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
-| Windows | `FeiXueMusic-1.9.0-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.9.0-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.9.1-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
+| Windows | `FeiXueMusic-1.9.1-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.9.1-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 产物名与 [`CMakeLists.txt`](CMakeLists.txt) 里的 `PROJECT_VERSION` 一致；版本号同时决定 Release tag（`v<版本>`）、APK 的 `versionName` / `versionCode`，以及程序内「关于」页显示的版本。
 
@@ -138,7 +138,7 @@
 
 **存储与同步**
 
-- **本地**：`library.json` 存 App 私有目录
+- **本地**：`library.json` 存收藏与最近播放，`queue.json` 存播放列表（不设条数上限，每次变更原子落盘）
 - **WebDAV**：URL + 账号密码，PUT / GET 合并，404 / 409 自动 MKCOL；两个互斥开关——「下载的音乐同步到 WebDAV」（本地保留 + 下载完自动 PUT 到 `<WebDAV>/music/`）与「仅下载到 WebDAV」（下到缓存临时目录、上传成功后删除，本地不留文件）
 - **云数据库**：通用 JSON 端点 + Bearer Token，PUT 失败回退 POST
 
@@ -203,8 +203,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.9.0-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.0-arm64-v8a.apk
+  --out FeiXueMusic-1.9.1-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.1-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -235,6 +235,11 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.8.8-win64
 6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
 
 ## 十二·五、更新日志
+
+### 1.9.1
+
+- 播放列表持久化改为**独立 JSON 文件**（`AppDataLocation/queue.json`，`QSaveFile` 原子写），每次增删/换歌立即落盘；**不设条数上限**，也不再受 `QSettings` 值长度限制（旧数据首次启动自动迁移）
+- 播放列表可点**外部区域关闭**：显式 `closePolicy` + 自绘遮罩接管点击，不再只能点 × 或返回键
 
 ### 1.9.0
 

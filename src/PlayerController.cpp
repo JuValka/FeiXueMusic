@@ -5,6 +5,11 @@
 #include "AndroidStorage.h"
 
 #include <QSettings>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -42,11 +47,21 @@ PlayerController::PlayerController(MusicApi *api, LibraryStore *library, QObject
     , m_library(library)
 {
     QSettings s;
+    m_queuePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                  + QStringLiteral("/queue.json");
     m_quality = s.value(QStringLiteral("player/quality"), QStringLiteral("320")).toString();
     m_playMode = s.value(QStringLiteral("player/mode"), 0).toInt();
 
-    /* 还原上次的播放列表与当前曲目（不自动起播，点播放再解析，省一次请求） */
-    const QByteArray queueJson = s.value(QStringLiteral("player/queue")).toByteArray();
+    /* 播放列表存独立 JSON 文件：不设条数上限，也不受 QSettings 值长度影响。
+     * 老版本存在 QSettings 里，首次启动做一次迁移。 */
+    QByteArray queueJson;
+    {
+        QFile qf(m_queuePath);
+        if (qf.open(QIODevice::ReadOnly))
+            queueJson = qf.readAll();
+    }
+    if (queueJson.isEmpty())
+        queueJson = s.value(QStringLiteral("player/queue")).toByteArray();
     if (!queueJson.isEmpty()) {
         const QVariantList saved = QJsonDocument::fromJson(queueJson).array().toVariantList();
         if (!saved.isEmpty()) {
@@ -364,10 +379,20 @@ void PlayerController::resetForNewSong()
 
 void PlayerController::persistQueue()
 {
+    /* 整个播放列表 + 当前索引写进 AppDataLocation/queue.json。
+     * 不设任何条数上限：加多少就存多少；QSaveFile 保证原子写，进程被强杀也不会写坏。 */
+    const QByteArray payload =
+        QJsonDocument(QJsonArray::fromVariantList(m_queue)).toJson(QJsonDocument::Compact);
+    QDir().mkpath(QFileInfo(m_queuePath).absolutePath());
+    QSaveFile f(m_queuePath);
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(payload);
+        f.commit();
+    }
     QSettings s;
-    s.setValue(QStringLiteral("player/queue"), QJsonDocument(QJsonArray::fromVariantList(m_queue)).toJson(QJsonDocument::Compact));
     s.setValue(QStringLiteral("player/index"), m_index);
-    /* 立刻落盘：应用被强杀（force-stop / 系统回收）时不会丢队列 */
+    s.setValue(QStringLiteral("player/queueSize"), m_queue.size());
+    s.remove(QStringLiteral("player/queue"));   // 迁移完成，不再写 QSettings
     s.sync();
 }
 

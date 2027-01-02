@@ -111,6 +111,8 @@ private:
     /** 按 source:id 去重（保留首次出现） */
     static QVariantList dedupSongs(const QVariantList &songs);
     QString currentUrlKey() const;
+    /** 播放列表持久化文件（AppDataLocation/queue.json），不设条数上限 */
+    QString m_queuePath;
     void updateLyricIndex();
     void resetForNewSong();
     void startDownload(const QString &url, const QString &quality);
