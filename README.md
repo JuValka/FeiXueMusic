@@ -7,16 +7,16 @@
 | --- | --- |
 | 开发者 | JuValka |
 | 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
-| 当前版本 | 1.8.8（Android versionCode 25） |
+| 当前版本 | 1.9.2（Android versionCode 29） |
 | 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
 
 ## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.9.1-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
-| Windows | `FeiXueMusic-1.9.1-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.9.1-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.9.2-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
+| Windows | `FeiXueMusic-1.9.2-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.9.2-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 产物名与 [`CMakeLists.txt`](CMakeLists.txt) 里的 `PROJECT_VERSION` 一致；版本号同时决定 Release tag（`v<版本>`）、APK 的 `versionName` / `versionCode`，以及程序内「关于」页显示的版本。
 
@@ -203,8 +203,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.9.1-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.1-arm64-v8a.apk
+  --out FeiXueMusic-1.9.2-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.2-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -235,6 +235,14 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.8.8-win64
 6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
 
 ## 十二·五、更新日志
+
+### 1.9.2
+
+- 播放列表（底部上滑面板）**不再用 Qt `Drawer`，改为自绘面板**，一次解决三个老问题：
+  - **点外部就能关**：遮罩只铺在面板上方，点一下任意位置即关闭（之前 `Overlay.modal` 自绘遮罩 + `closePolicy` 实测无效）
+  - **面板顶部可下滑关闭**：顶部 46dp 拖拽区跟手移动，松手超过 28% 直接收起，否则回弹；整个面板位置由单一 `progress` 驱动，拖动和动画不会打架
+  - 面板自身兜住空白处点击，不再穿透到下面页面误触
+- 对外接口仍是 `open()` / `close()` / `opened`，返回键关闭逻辑不变
 
 ### 1.9.1
 
