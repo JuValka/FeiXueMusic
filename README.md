@@ -7,16 +7,16 @@
 | --- | --- |
 | 开发者 | JuValka |
 | 开源协议 | [CC BY-NC-SA 4.0](LICENSE)（署名—非商业—相同方式共享） |
-| 当前版本 | 1.9.2（Android versionCode 29） |
+| 当前版本 | 1.9.3（Android versionCode 30） |
 | 技术栈 | Qt 6.8.3 / QML / Qt Quick Controls 2 / Qt Multimedia |
 
 ## 下载
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Android | `FeiXueMusic-1.9.2-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
-| Windows | `FeiXueMusic-1.9.2-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
-| Linux | `FeiXueMusic-1.9.2-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
+| Android | `FeiXueMusic-1.9.3-arm64-v8a.apk` | arm64-v8a，minSdk 24 / targetSdk 34，Release 编译 + 官方证书签名（v2/v3），28.2 MB |
+| Windows | `FeiXueMusic-1.9.3-win64.zip` | 解压后双击 `FeiXueMusic.exe`，已带齐 Qt 运行库 |
+| Linux | `FeiXueMusic-1.9.3-linux-x86_64.tar.gz` | 解压后运行 `run.sh`（自带 Qt 运行库与插件） |
 
 产物名与 [`CMakeLists.txt`](CMakeLists.txt) 里的 `PROJECT_VERSION` 一致；版本号同时决定 Release tag（`v<版本>`）、APK 的 `versionName` / `versionCode`，以及程序内「关于」页显示的版本。
 
@@ -203,8 +203,8 @@ $bt="<AndroidSdk>\build-tools\35.0.0"
 & "$bt\zipalign.exe" -f -p 4 android-build-release-unsigned.apk aligned.apk
 & "$bt\apksigner.bat" sign --ks feixue-release.jks --ks-key-alias feixue --ks-pass pass:<密码> --key-pass pass:<密码> `
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
-  --out FeiXueMusic-1.9.2-arm64-v8a.apk aligned.apk
-& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.2-arm64-v8a.apk
+  --out FeiXueMusic-1.9.3-arm64-v8a.apk aligned.apk
+& "$bt\apksigner.bat" verify --print-certs FeiXueMusic-1.9.3-arm64-v8a.apk
 ```
 
 x86_64 模拟器调试把目录换成 `build-android-x86_64`、ABI 换成 `x86_64`。
@@ -235,6 +235,13 @@ Compress-Archive dist\windows\飞雪音乐 dist\windows\飞雪音乐-1.8.8-win64
 6. **系统栏**：状态栏走沉浸（透明 + `LAYOUT_FULLSCREEN`），颜色由 QML 背景自己画，天然与界面一致；`SystemBar::refreshBars(root, 8)` 只在切页 / 换歌 / 调透明度时抓一帧，用顶部 8dp 色带亮度决定状态栏图标深浅（`LIGHT_STATUS_BAR`），底部 8dp 色带平均色写入 `navigationBarColor`
 
 ## 十二·五、更新日志
+
+### 1.9.3
+
+- **播放列表改为整屏遮罩**：遮罩铺满全屏、垫在面板下方，面板圆角把遮罩自然裁成弧形（之前按 `panel.y` 给高度，圆角缺口处露出一块方形暗角，即"遮罩没跟着圆角走"）；点面板内部空白不会误关（面板自带点击拦截层）
+- **把手可以按住拖动**：`DragHandler` 实测在这个层级拿不到拖动，换成 `MouseArea` 手动算位移，并且用不动的根节点做坐标映射（直接读 `mouse.y` 会把面板自身位移再算一遍，表现为原地抖动）
+- **开合补上滑动动画**：改用显式 `NumberAnimation`（`OutCubic`，展开 320ms / 收起 240ms），按下即 `stop()` 保证跟手
+- **修掉松手不回弹**：拖到中间松手但没到关闭阈值时，之前 `open()` 因 `opened` 已是 `true` 不触发动画，面板会僵在手指松开的高度；现在显式补一次回弹动画
 
 ### 1.9.2
 
